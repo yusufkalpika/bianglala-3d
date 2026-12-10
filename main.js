@@ -572,10 +572,31 @@ const MODELS = [
   { id: 'ms', icon: '🏙️', name: 'Melbourne Star', info: '120 m · Melbourne · 7 jari-jari berlian, 21 kabin',
     R: 53, SIDE: 2.4, N: 21, depth: 2.6, tube: 1.3, nt: 42, ns: 7, spokes: 'star7', legs: 'tripod', clear: 14, noLobby: true,
     legZ: 10, tri: [[0, 0], [-27, 15], [27, 15]], cab: { shape: 'box', s: [2.85, 1.85, 1.7], off: 5.8, z: 0 }, frame: '#f2f4f8', cabin: '#ffd27a' },
+  // London Eye: tumpuan SATU sisi (kantilever): rangka-A di belakang roda + kabel penahan belakang; 32 kapsul oval di luar rim
+  { id: 'le', icon: '🎡', name: 'London Eye', info: '135 m · London · 32 kapsul oval, tumpuan satu sisi',
+    R: 60, SIDE: 1.6, N: 32, depth: 2.2, tube: 0.8, nt: 64, ns: 32, spokes: 'cross', legs: 'lon', legZ: 7, legSpread: 0.33, legDepth: 0.8,
+    clear: 10, noLobby: true, cab: { s: [3.4, 2.9, 2.6], off: 5.4, z: 0 }, frame: '#f4f6fa', cabin: '#cfe9ff' },
+  // Singapore Flyer: rim "ladder truss" datar (2 cincin + anak tangga), 28 kapsul di luar rim, 2 kolom tegak 85 m di tiap ujung as
+  { id: 'sf', icon: '🦁', name: 'Singapore Flyer', info: '165 m · Singapura · rim tangga datar, 2 kolom',
+    R: 75, SIDE: 0.6, N: 28, depth: 3.0, tube: 0.9, nt: 56, ns: 56, spokes: 'cross', flat: true, legs: 'cols', legZ: 11, hubHalf: 1.0,
+    clear: 10, noLobby: true, cab: { s: [3.4, 2.6, 2.6], off: 5.8, z: 0 }, frame: '#e6e9ef', cabin: '#bfe6ff' },
+  // Wiener Riesenrad (1897): 15 gerbong digantung di rim, jari-jari kabel baja, dua rangka penyangga di ujung as 10,78 m
+  { id: 'rr', icon: '🎻', name: 'Riesenrad Wina', info: '64,75 m · Wina · 15 gerbong merah, 1897',
+    R: 30.5, SIDE: 3.2, N: 15, depth: 2.8, tube: 0.45, nt: 60, ns: 30, spokes: 'radial', legs: 'aframe2', legZ: 6.4, legSpread: 0.55,
+    clear: 4.5, noLobby: true, cab: { shape: 'box', hang: 3.2, s: [1.7, 1.5, 1.4], off: 0, z: 0 }, frame: '#d9d4c7', cabin: '#d9433a' },
+  // Cosmo Clock 21: 60 lengan, jam raksasa di tengah (jarum mengikuti waktu), 60 gondola
+  { id: 'cc', icon: '🕒', name: 'Cosmo Clock 21', info: '112,5 m · Yokohama · jam raksasa, 60 gondola',
+    R: 50, SIDE: 2.0, N: 60, depth: 2.5, tube: 0.5, nt: 120, ns: 60, spokes: 'radial', legs: 'aframe2', legZ: 13, legSpread: 0.4, hubHalf: 1.0, clock: true,
+    clear: 10, noLobby: true, cab: { shape: 'box', s: [1.5, 1.3, 1.2], off: 3.2, z: 0 }, frame: '#e8edf5', cabin: '#ffd27a' },
+  // Ferris Wheel 1893 (Chicago): 36 gerbong kayu besar digantung, dua menara penyangga as 14 m
+  { id: 'fw', icon: '🎪', name: 'Ferris Wheel 1893', info: '80 m · Chicago 1893 · 36 gerbong, 2 menara',
+    R: 38, SIDE: 4.5, N: 36, depth: 3.0, tube: 0.6, nt: 72, ns: 40, spokes: 'radial', legs: 'aframe2', legZ: 7.2, legSpread: 0.34,
+    clear: 5, noLobby: true, cab: { shape: 'box', hang: 3.1, s: [3.6, 1.5, 2.0], off: 0, z: 0 }, frame: '#8e98a6', cabin: '#b98a5a' },
 ];
 let MODEL = MODELS[0];
 const noRot = new THREE.Quaternion();
 const ONE3 = new THREE.Vector3(1, 1, 1);
+let CAB_HANG = 0, clockHands = [];
 const frameMat = new THREE.MeshStandardMaterial({ color: '#c9d2e0', metalness: 0.55, roughness: 0.38 });
 const baseMat = new THREE.MeshStandardMaterial({ color: 0x3a4258, roughness: 0.7 });
 
@@ -615,12 +636,13 @@ function makeCabinFrame(cab) {
     add(new THREE.BoxGeometry(sx * 2 + 0.3, 0.45, sz * 2 + 0.3), 0, -sy - 0.05, 0);                                             // lantai
     add(new THREE.BoxGeometry(sx * 2 + 0.5, 0.35, sz * 2 + 0.5), 0, sy + 0.1, 0);                                               // atap
     add(new THREE.CylinderGeometry(sz * 0.9, sz * 1.0, 0.3, 14).rotateZ(Math.PI / 2), 0, sy + 0.4, 0);                          // lengkung atap
-    add(new THREE.BoxGeometry(sx * 0.6, 0.45, sz * 0.8), sx * 0.25, sy + 0.55, 0);                                              // unit AC
+    if (!cab.hang) add(new THREE.BoxGeometry(sx * 0.6, 0.45, sz * 0.8), sx * 0.25, sy + 0.55, 0);                               // unit AC
     for (const py of [-0.25, 0.35]) for (const side of [-1, 1]) add(new THREE.BoxGeometry(sx * 2, 0.07, 0.07), 0, sy * py, side * sz); // palang kaca
     add(new THREE.BoxGeometry(0.07, sy * 1.9, 0.07), 0, 0, sz);                                                                  // sambungan pintu
     add(new THREE.BoxGeometry(0.07, sy * 1.9, 0.07), 0, 0, -sz);
     add(new THREE.BoxGeometry(sx * 1.1, 0.4, sz * 0.5), 0, -sy + 0.35, 0);                                                       // bangku tengah
-    for (const px of [-1, 1]) add(new THREE.CylinderGeometry(0.06, 0.06, 1.1, 6), px * sx * 0.7, sy + 0.9, 0);                    // pengait gantung
+    if (cab.hang) { const L = cab.hang - sy; add(new THREE.CylinderGeometry(0.12, 0.12, L, 6), 0, sy + L / 2, 0); add(new THREE.SphereGeometry(0.4, 10, 8), 0, cab.hang, 0); }
+    else for (const px of [-1, 1]) add(new THREE.CylinderGeometry(0.06, 0.06, 1.1, 6), px * sx * 0.7, sy + 0.9, 0);                // pengait gantung
   } else {
     const U = (g) => g.scale(sx, sy, sz);
     const tube = 0.022;
@@ -648,6 +670,7 @@ function makeCabinFrame(cab) {
 function buildWheel(M) {
   if (wheel) { scene.remove(wheel, supportGroup, cabinGlass, cabinGlow, cabinFrame); [wheel, supportGroup, cabinGlass, cabinGlow, cabinFrame].forEach(disposeTree); }
   MODEL = M;
+  CAB_HANG = M.cab.hang || 0; clockHands = [];
   R = M.R; SIDE = M.SIDE; N_CABIN = M.N; H = R + (M.clear ?? 27); CAB_OFF = M.cab.off; CAB_Z = M.cab.z;
   const f = R / 125;
   const ri = R - M.depth;           // jari-jari rim dalam
@@ -664,7 +687,7 @@ function buildWheel(M) {
     m.position.z = z;
     wheel.add(m);
   };
-  if (M.single) addRing(R, M.tube, 0);
+  if (M.single || M.flat) { addRing(R, M.tube, 0); if (M.flat) addRing(ri, M.tube * 0.7, 0); }
   else for (const z of [SIDE, -SIDE]) { addRing(R, M.tube, z); addRing(ri, M.tube * 0.6, z); }
 
   // rangka truss
@@ -680,7 +703,17 @@ function buildWheel(M) {
         place(struts, k++, pt(ri, a2, z), pt(R, a3, z), M.tube * 0.3);
       }
     }
-    if (!M.noStruts && !M.single) wheel.add(struts);
+    if (!M.noStruts && !M.single && !M.flat) wheel.add(struts);
+    if (M.flat) {
+      const lad = new THREE.InstancedMesh(cylGeo, frameMat, NT * 2);
+      let q = 0;
+      for (let i = 0; i < NT; i++) {
+        const a = (i / NT) * TAU, a2 = ((i + 1) / NT) * TAU;
+        place(lad, q++, pt(R, a, 0), pt(ri, a, 0), M.tube * 0.3);
+        place(lad, q++, pt(ri, a, 0), pt(R, a2, 0), M.tube * 0.25);
+      }
+      wheel.add(lad);
+    }
   }
 
   // jari-jari kabel
@@ -744,7 +777,7 @@ function buildWheel(M) {
     const a = (i / N_CABIN) * TAU;
     place(stems, i, pt(R, a, 0), pt(R + CAB_OFF - 1, a, CAB_Z), 0.6 * Math.max(0.7, f));
   }
-  wheel.add(stems);
+  if (!M.cab.hang) wheel.add(stems);
 
   // kaki penyangga (statis)
   supportGroup = new THREE.Group();
@@ -766,6 +799,26 @@ function buildWheel(M) {
     for (const sz of [1, -1]) for (const sx of [1, -1]) {
       addBeam(V(sx * fx, by, sz * zb), V(sx * tx, H, sz * zt), 1.7, 1.9);
       foot(sx * fx, sz * zb, 6);
+    }
+  } else if (M.legs === 'lon') {
+    // London Eye: rangka-A di BELAKANG roda (kantilever) + kabel penahan ke fondasi belakang
+    const zs = M.legZ, run = M.legDepth * R, fx = M.legSpread * R;
+    addBeam(V(0, H, hz), V(0, H, -zs - 2), 3.4 * f + 0.8, 3.4 * f + 0.8);
+    for (const sx of [-1, 1]) {
+      addBeam(V(sx * fx, by, -zs - run), V(sx * 2.4, H - 2, -zs - 2), 2.4, 3.2);
+      foot(sx * fx, -zs - run, 9);
+      for (const k of [0, 1, 2]) addBeam(V(sx * (1.5 + k * 1.6), H - 1, -zs - 2), V(sx * (4 + k * 3), by, -zs - run * 2.3), 0.45, 0.45);
+    }
+    addBeam(V(-fx * 0.62, H * 0.42, -zs - run * 0.62), V(fx * 0.62, H * 0.42, -zs - run * 0.62), 1.2, 1.2);
+    foot(-8, -zs - run * 2.3, 9); foot(8, -zs - run * 2.3, 9);
+  } else if (M.legs === 'cols') {
+    // Singapore Flyer: dua kolom tegak (diameter 2,8 m) di tiap ujung as
+    const zs = M.legZ;
+    addBeam(V(0, H, -zs), V(0, H, zs), 2.6, 2.6);
+    for (const sz of [1, -1]) {
+      addBeam(V(0, by, sz * zs), V(0, H, sz * zs), 1.4, 1.75);
+      const cap = new THREE.Mesh(new THREE.SphereGeometry(2.4, 18, 12), frameMat); cap.position.set(0, H, sz * zs); supportGroup.add(cap);
+      foot(0, sz * zs, 11);
     }
   } else if (M.legs === 'tripod') {
     // tripod di kedua ujung as: satu kolom tegak + dua kolom penahan
@@ -789,6 +842,20 @@ function buildWheel(M) {
       foot(-sp, z, 14 * f); foot(sp, z, 14 * f);
     }
     for (const sx of [-sp, sp]) addBeam(V(sx, by, zs), V(sx, by, -zs), 1.4 * f, 1.4 * f);
+  }
+  if (M.clock) {
+    const cr = hubR * 1.9, zc = hz * 1.34 + hubR * 0.47 + 0.6;
+    const faceMat = new THREE.MeshStandardMaterial({ color: '#f6f6f0', roughness: 0.5 }), inkMat = new THREE.MeshStandardMaterial({ color: '#1d2433', roughness: 0.6 });
+    for (const sg of [1, -1]) {
+      const g = new THREE.Group(); g.position.set(0, H, sg * zc); if (sg < 0) g.rotation.y = Math.PI; supportGroup.add(g);
+      g.add(new THREE.Mesh(new THREE.CylinderGeometry(cr, cr, 0.8, 48).rotateX(Math.PI / 2), faceMat));
+      for (let i = 0; i < 12; i++) {
+        const a = (i / 12) * TAU, t = new THREE.Mesh(new THREE.BoxGeometry(0.5, i % 3 ? cr * 0.1 : cr * 0.18, 0.3), inkMat);
+        t.position.set(Math.sin(a) * cr * 0.84, Math.cos(a) * cr * 0.84, 0.5); t.rotation.z = -a; g.add(t);
+      }
+      const mk = (len, w, zz) => { const p = new THREE.Group(); const m = new THREE.Mesh(new THREE.BoxGeometry(w, len, 0.3), inkMat); m.position.y = len * 0.45; p.add(m); p.position.z = zz; g.add(p); return p; };
+      clockHands.push({ h: mk(cr * 0.5, cr * 0.07, 0.65), m: mk(cr * 0.78, cr * 0.05, 0.85) });
+    }
   }
   if (M.bridge) {
     // jembatan membentang tegak lurus bidang roda; ada celah di tengah tempat roda lewat + peron pejalan kaki di bawah
@@ -1528,11 +1595,16 @@ function frame() {
   }
   mean.setRGB(sr / NL, sg / NL, sb / NL);
 
+  if (clockHands.length) {
+    const dn = new Date(), mm = dn.getMinutes() + dn.getSeconds() / 60, hh = (dn.getHours() % 12) + mm / 60;
+    for (const c of clockHands) { c.m.rotation.z = -(mm / 60) * TAU; c.h.rotation.z = -(hh / 12) * TAU; }
+  }
   // kabin: posisi berputar, orientasi tetap tegak; jendela ikut warna lampu
   const garr = cabinGlow.instanceColor.array;
   for (let i = 0; i < N_CABIN; i++) {
     const a = wheelAngle + (i / N_CABIN) * TAU;
-    cabPos.set(Math.cos(a) * (R + CAB_OFF), H + Math.sin(a) * (R + CAB_OFF), CAB_Z);
+    if (CAB_HANG) cabPos.set(Math.cos(a) * R, H + Math.sin(a) * R - CAB_HANG, CAB_Z);
+    else cabPos.set(Math.cos(a) * (R + CAB_OFF), H + Math.sin(a) * (R + CAB_OFF), CAB_Z);
     _m.compose(cabPos, noRot, CAB_SCALE);
     cabinGlass.setMatrixAt(i, _m);
     _m.compose(cabPos, noRot, CAB_GLOW_SCALE);
