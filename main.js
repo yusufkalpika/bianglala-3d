@@ -570,7 +570,7 @@ const MODELS = [
     legSpread: 0.46, cab: { s: [2.6, 2.4, 3.0], off: 5.0, z: 0 }, frame: '#e8c76a', cabin: '#ffd9c2' },
   // Melbourne Star: roda kompresi, 7 jari-jari berbentuk berlian, 21 kabin tergantung di luar rim, as ditopang tripod di kedua sisi
   { id: 'ms', icon: '🏙️', name: 'Melbourne Star', info: '120 m · Melbourne · 7 jari-jari berlian, 21 kabin',
-    R: 53, SIDE: 2.4, N: 21, depth: 2.6, tube: 1.3, nt: 42, ns: 7, spokes: 'star7', legs: 'tripod', clear: 7, noLobby: true,
+    R: 53, SIDE: 2.4, N: 21, depth: 2.6, tube: 1.3, nt: 42, ns: 7, spokes: 'star7', legs: 'tripod', clear: 14, noLobby: true,
     legZ: 10, tri: [[0, 0], [-27, 15], [27, 15]], cab: { shape: 'box', s: [2.85, 1.85, 1.7], off: 5.8, z: 0 }, frame: '#f2f4f8', cabin: '#ffd27a' },
 ];
 let MODEL = MODELS[0];
