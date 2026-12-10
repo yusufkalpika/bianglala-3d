@@ -11,7 +11,7 @@ import * as BufferGeometryUtils from 'three/addons/utils/BufferGeometryUtils.js'
 const TAU = Math.PI * 2;
 let R = 125, H = 152, SIDE = 4.2, N_CABIN = 48, CAB_OFF = 7.2, CAB_Z = 0;
 let lobbyGroup = null;
-let wheel, supportGroup, cabinGlass, cabinGlow, lamps, NL, lampMesh, CAB_SCALE, CAB_GLOW_SCALE;
+let wheel, supportGroup, cabinGlass, cabinGlow, cabinFrame, lamps, NL, lampMesh, CAB_SCALE, CAB_GLOW_SCALE;
 
 const frac = (x) => x - Math.floor(x);
 const $ = (id) => document.getElementById(id);
@@ -563,7 +563,7 @@ const MODELS = [
     legZ: 11, legSpread: 0.2, cab: { s: [3.35, 3.35, 3.35], off: 6.4, z: 0 }, frame: '#dfe3ea', cabin: '#cfe6ff' },
   // Tianjin Eye: di atas jembatan, roda melewati celah dek, penyangga tripod (3 cabang) menempel ke jembatan, 48 kapsul merah
   { id: 'tj', icon: '🌉', name: 'Tianjin Eye', info: '120 m · Tianjin · di atas jembatan, 48 kapsul',
-    R: 55, SIDE: 3.0, N: 48, depth: 4.2, tube: 1.0, nt: 72, ns: 48, spokes: 'radial', legs: 'tripod', bridge: true, clear: 5,
+    R: 55, SIDE: 3.0, N: 48, depth: 4.2, tube: 1.0, nt: 72, ns: 48, spokes: 'radial', legs: 'tripod', bridge: true, clear: 21,
     legZ: 12, tri: [[0, 0], [-15, 9], [15, 9]], cab: { s: [2.5, 2.5, 2.7], off: 4.6, z: 0 }, frame: '#e9eef6', cabin: '#ff4b3e' },
   { id: 'nc', icon: '⭐', name: 'Star of Nanchang', info: '160 m · Nanchang · 60 kabin',
     R: 76, SIDE: 3.4, N: 60, depth: 5, tube: 1.1, nt: 80, ns: 40, spokes: 'cross', legs: 'aframe2',
@@ -575,6 +575,7 @@ const MODELS = [
 ];
 let MODEL = MODELS[0];
 const noRot = new THREE.Quaternion();
+const ONE3 = new THREE.Vector3(1, 1, 1);
 const frameMat = new THREE.MeshStandardMaterial({ color: '#c9d2e0', metalness: 0.55, roughness: 0.38 });
 const baseMat = new THREE.MeshStandardMaterial({ color: 0x3a4258, roughness: 0.7 });
 
@@ -600,8 +601,52 @@ function disposeTree(o) {
   });
 }
 
+
+// rangka kabin realistis (satuan meter, setengah-ukuran s = [x,y,z]); digabung jadi satu geometri
+function makeCabinFrame(cab) {
+  const [sx, sy, sz] = cab.s;
+  const parts = [];
+  const add = (g, x = 0, y = 0, z = 0, rx = 0, ry = 0, rz = 0) => {
+    g.rotateX(rx); g.rotateY(ry); g.rotateZ(rz); g.translate(x, y, z); parts.push(g.index ? g.toNonIndexed() : g);
+  };
+  if (cab.shape === 'box') {
+    const t = 0.1;
+    for (const px of [-1, 1]) for (const pz of [-1, 1]) add(new THREE.BoxGeometry(t * 1.6, sy * 2, t * 1.6), px * sx, 0, pz * sz);       // tiang sudut
+    add(new THREE.BoxGeometry(sx * 2 + 0.3, 0.45, sz * 2 + 0.3), 0, -sy - 0.05, 0);                                             // lantai
+    add(new THREE.BoxGeometry(sx * 2 + 0.5, 0.35, sz * 2 + 0.5), 0, sy + 0.1, 0);                                               // atap
+    add(new THREE.CylinderGeometry(sz * 0.9, sz * 1.0, 0.3, 14).rotateZ(Math.PI / 2), 0, sy + 0.4, 0);                          // lengkung atap
+    add(new THREE.BoxGeometry(sx * 0.6, 0.45, sz * 0.8), sx * 0.25, sy + 0.55, 0);                                              // unit AC
+    for (const py of [-0.25, 0.35]) for (const side of [-1, 1]) add(new THREE.BoxGeometry(sx * 2, 0.07, 0.07), 0, sy * py, side * sz); // palang kaca
+    add(new THREE.BoxGeometry(0.07, sy * 1.9, 0.07), 0, 0, sz);                                                                  // sambungan pintu
+    add(new THREE.BoxGeometry(0.07, sy * 1.9, 0.07), 0, 0, -sz);
+    add(new THREE.BoxGeometry(sx * 1.1, 0.4, sz * 0.5), 0, -sy + 0.35, 0);                                                       // bangku tengah
+    for (const px of [-1, 1]) add(new THREE.CylinderGeometry(0.06, 0.06, 1.1, 6), px * sx * 0.7, sy + 0.9, 0);                    // pengait gantung
+  } else {
+    const U = (g) => g.scale(sx, sy, sz);
+    const tube = 0.022;
+    add(U(new THREE.TorusGeometry(1.003, tube * 1.8, 6, 48).rotateX(Math.PI / 2)));                       // sabuk khatulistiwa
+    add(U(new THREE.TorusGeometry(1.003, tube, 6, 48)));                                                   // rusuk meridian XY
+    add(U(new THREE.TorusGeometry(1.003, tube, 6, 48).rotateY(Math.PI / 2)));                              // rusuk meridian ZY
+    add(U(new THREE.TorusGeometry(1.003, tube, 6, 48).rotateY(Math.PI / 4)));
+    add(U(new THREE.TorusGeometry(1.003, tube, 6, 48).rotateY(-Math.PI / 4)));
+    for (const ly of [-0.62, 0.62]) {                                                                      // cincin lintang
+      const r = Math.sqrt(1 - ly * ly) * 1.003;
+      add(U(new THREE.TorusGeometry(r, tube, 6, 40).rotateX(Math.PI / 2).translate(0, ly, 0)));
+    }
+    add(new THREE.CylinderGeometry(sx * 0.82, sx * 0.82, 0.14, 28), 0, -sy * 0.42, 0);                     // lantai
+    add(new THREE.CylinderGeometry(sx * 0.3, sx * 0.4, sy * 0.42, 16), 0, -sy * 0.72, 0);                   // dudukan bawah
+    add(new THREE.CylinderGeometry(sx * 0.55, sx * 0.5, 0.35, 20), 0, -sy - 0.1, 0);                        // bantalan putar
+    add(new THREE.CylinderGeometry(sx * 0.22, sx * 0.3, 0.3, 14), 0, sy + 0.12, 0);                         // tutup atas
+    add(new THREE.CylinderGeometry(sx * 0.5, sx * 0.5, sy * 0.28, 18, 1, true), 0, -sy * 0.2, 0);            // bangku melingkar
+    add(new THREE.BoxGeometry(sx * 0.5, 0.12, 0.12), 0, -sy * 0.5, sz * 0.9);                               // gagang pintu
+  }
+  const merged = BufferGeometryUtils.mergeGeometries(parts, false);
+  parts.forEach((p) => p.dispose());
+  return merged;
+}
+
 function buildWheel(M) {
-  if (wheel) { scene.remove(wheel, supportGroup, cabinGlass, cabinGlow); [wheel, supportGroup, cabinGlass, cabinGlow].forEach(disposeTree); }
+  if (wheel) { scene.remove(wheel, supportGroup, cabinGlass, cabinGlow, cabinFrame); [wheel, supportGroup, cabinGlass, cabinGlow, cabinFrame].forEach(disposeTree); }
   MODEL = M;
   R = M.R; SIDE = M.SIDE; N_CABIN = M.N; H = R + (M.clear ?? 27); CAB_OFF = M.cab.off; CAB_Z = M.cab.z;
   const f = R / 125;
@@ -759,7 +804,7 @@ function buildWheel(M) {
       const deck = new THREE.Mesh(new THREE.BoxGeometry(DW, 5, half), deckMat); deck.position.set(0, 8, zc); supportGroup.add(deck);
       for (const sx of [-1, 1]) { const rail = new THREE.Mesh(new THREE.BoxGeometry(0.6, 1.6, half), frameMat); rail.position.set(sx * (DW / 2 - 0.5), 11.3, zc); supportGroup.add(rail); }
     }
-    const plat = new THREE.Mesh(new THREE.BoxGeometry(DW - 6, 1.2, gap * 2 + 6), deckMat); plat.position.set(0, 0.6, 0); supportGroup.add(plat);
+    const plat = new THREE.Mesh(new THREE.BoxGeometry(DW - 6, 1.2, gap * 2 + 6), deckMat); plat.position.set(0, 8.4, 0); supportGroup.add(plat);
     for (const pz of [-190, -120, -60, 60, 120, 190]) { const pier = new THREE.Mesh(new THREE.BoxGeometry(30, 8, 8), baseMat); pier.position.set(0, 4, pz); supportGroup.add(pier); }
   }
 
@@ -777,7 +822,14 @@ function buildWheel(M) {
     const tint = new THREE.Color(M.cabin);
     for (let i = 0; i < N_CABIN; i++) { cabinGlass.setColorAt(i, tint); cabinGlow.setColorAt(i, tint); }
   }
-  scene.add(cabinGlass, cabinGlow);
+  cabinFrame = new THREE.InstancedMesh(
+    makeCabinFrame(M.cab),
+    new THREE.MeshStandardMaterial({ color: 0x3a4252, metalness: 0.65, roughness: 0.35 }),
+    N_CABIN
+  );
+  cabinFrame.frustumCulled = false;
+  cabinFrame.castShadow = true;
+  scene.add(cabinGlass, cabinGlow, cabinFrame);
 
   // lampu
   lamps = [];
@@ -1490,6 +1542,8 @@ function frame() {
     cabinGlass.setMatrixAt(i, _m);
     _m.compose(cabPos, noRot, CAB_GLOW_SCALE);
     cabinGlow.setMatrixAt(i, _m);
+    _m.compose(cabPos, noRot, ONE3);
+    cabinFrame.setMatrixAt(i, _m);
     fn(i / N_CABIN, 1, (i * 0.618) % 1, i, lampT, base, c2, hsl.h, tmp);
     tmp.multiplyScalar(b * 0.55).lerp(cabinTint, 0.15);
     const o = i * 3;
@@ -1497,6 +1551,7 @@ function frame() {
   }
   cabinGlass.instanceMatrix.needsUpdate = true;
   cabinGlow.instanceMatrix.needsUpdate = true;
+  cabinFrame.instanceMatrix.needsUpdate = true;
   cabinGlow.instanceColor.needsUpdate = true;
 
   // cahaya sekitar mengikuti warna rata-rata lampu
