@@ -571,7 +571,7 @@ const MODELS = [
   // Melbourne Star: roda kompresi, 7 jari-jari berbentuk berlian, 21 kabin tergantung di luar rim, as ditopang tripod di kedua sisi
   { id: 'ms', icon: '🏙️', name: 'Melbourne Star', info: '120 m · Melbourne · 7 jari-jari berlian, 21 kabin',
     R: 53, SIDE: 2.4, N: 21, depth: 2.6, tube: 1.3, nt: 42, ns: 7, spokes: 'star7', legs: 'tripod', clear: 7, noLobby: true,
-    legZ: 10, tri: [[0, 0], [18, 0], [-30, 33]], cab: { shape: 'box', s: [2.85, 1.85, 1.7], off: 5.8, z: 0 }, frame: '#f2f4f8', cabin: '#ffd27a' },
+    legZ: 10, tri: [[0, 0], [-27, 15], [27, 15]], cab: { shape: 'box', s: [2.85, 1.85, 1.7], off: 5.8, z: 0 }, frame: '#f2f4f8', cabin: '#ffd27a' },
 ];
 let MODEL = MODELS[0];
 const noRot = new THREE.Quaternion();
@@ -760,18 +760,17 @@ function buildWheel(M) {
   const foot = (x, z, w) => { const b = new THREE.Mesh(new THREE.BoxGeometry(w, 6, w), baseMat); b.position.set(x, by, z); supportGroup.add(b); };
   const V = (x, y, z) => new THREE.Vector3(x, y, z);
   if (M.legs === 'hr4') {
-    // High Roller: 4 kaki tabung miring ke dalam (alas lebih sempit dari as) + 1 kaki penahan melintang
-    const zt = M.legZ, zb = zt * 0.55, fx = M.legSpread * R, tx = 3 * f + 2;
-    addBeam(V(0, H, -zt - 2), V(0, H, zt + 2), 3.6 * f, 3.6 * f);
+    // High Roller: 4 kaki tabung lurus, miring ke dalam (alas lebih sempit dari puncak), + 1 kaki penahan diagonal
+    const zt = M.legZ, zb = zt * 0.6, tx = 0.1 * R, fx = tx * 0.55;
+    addBeam(V(0, H, -zt - 1.5), V(0, H, zt + 1.5), 3.2 * f, 3.2 * f);
     for (const sz of [1, -1]) for (const sx of [1, -1]) {
-      addBeam(V(sx * fx, by, sz * zb), V(sx * tx, H, sz * zt), 2.6 * f, 3.6 * f);
-      foot(sx * fx, sz * zb, 9);
+      addBeam(V(sx * fx, by, sz * zb), V(sx * tx, H, sz * zt), 1.7, 1.9);
+      foot(sx * fx, sz * zb, 6);
     }
-    for (const sz of [1, -1]) addBeam(V(-fx, by + 6, sz * zb), V(fx, by + 6, sz * zb), 1.0, 1.0);
     // kaki penahan: dari puncak kaki ke seberang jalan (satu sisi saja)
     const bf = R * 0.95;
-    addBeam(V(bf, by, -zt), V(tx, H - 4, -zt), 2.2 * f, 3.0 * f);
-    foot(bf, -zt, 10);
+    addBeam(V(bf, by, -zt), V(tx, H - 3, -zt), 1.5, 1.8);
+    foot(bf, -zt, 7);
   } else if (M.legs === 'tripod') {
     // tripod di kedua ujung as: satu kolom tegak + dua kolom penahan
     const zs = M.legZ;
