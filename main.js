@@ -760,17 +760,13 @@ function buildWheel(M) {
   const foot = (x, z, w) => { const b = new THREE.Mesh(new THREE.BoxGeometry(w, 6, w), baseMat); b.position.set(x, by, z); supportGroup.add(b); };
   const V = (x, y, z) => new THREE.Vector3(x, y, z);
   if (M.legs === 'hr4') {
-    // High Roller: 4 kaki tabung lurus, miring ke dalam (alas lebih sempit dari puncak), + 1 kaki penahan diagonal
-    const zt = M.legZ, zb = zt * 0.6, tx = 0.1 * R, fx = tx * 0.55;
+    // High Roller: 4 kaki tabung, rangka-A lebar dari depan, miring ke dalam pada sumbu as
+    const zt = M.legZ, zb = zt * 0.6, tx = 0.05 * R, fx = 0.3 * R;
     addBeam(V(0, H, -zt - 1.5), V(0, H, zt + 1.5), 3.2 * f, 3.2 * f);
     for (const sz of [1, -1]) for (const sx of [1, -1]) {
       addBeam(V(sx * fx, by, sz * zb), V(sx * tx, H, sz * zt), 1.7, 1.9);
       foot(sx * fx, sz * zb, 6);
     }
-    // kaki penahan: dari puncak kaki ke seberang jalan (satu sisi saja)
-    const bf = R * 0.95;
-    addBeam(V(bf, by, -zt), V(tx, H - 3, -zt), 1.5, 1.8);
-    foot(bf, -zt, 7);
   } else if (M.legs === 'tripod') {
     // tripod di kedua ujung as: satu kolom tegak + dua kolom penahan
     const zs = M.legZ;
