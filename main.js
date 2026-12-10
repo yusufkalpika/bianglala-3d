@@ -1100,7 +1100,9 @@ window.addEventListener('keydown', (e) => {
 const MUSIC_ID = 'N3jCIKXM1Fs';
 {
   let yt = null, ready = false, gestured = false, needUnmute = false, justUnmuted = false;
-  const toast = $('musicToast');
+  let toast = $('musicToast');
+  if (!toast) { toast = document.createElement('div'); toast.id = 'musicToast'; toast.hidden = true; toast.textContent = '🔊 Ketuk layar untuk bunyikan musik'; document.body.appendChild(toast); }
+  if (!document.getElementById('musicToastCss')) { const st = document.createElement('style'); st.id = 'musicToastCss'; st.textContent = '#musicToast{position:fixed;left:50%;bottom:22px;transform:translateX(-50%);z-index:30;padding:10px 18px;border-radius:999px;background:rgba(20,26,52,.92);color:#fff;font:600 15px system-ui,sans-serif;border:1px solid rgba(255,255,255,.25);pointer-events:none}#musicToast[hidden]{display:none}'; document.head.appendChild(st); }
   const btn = $('btnMusic'), note = $('musicNote'), st = $('musicState');
   const ytLink = `<a href="https://www.youtube.com/watch?v=${MUSIC_ID}" target="_blank" rel="noopener">Buka di YouTube</a>`;
   const setNote = (html) => { note.innerHTML = html; };
