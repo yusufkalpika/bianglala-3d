@@ -9,10 +9,9 @@ import * as BufferGeometryUtils from 'three/addons/utils/BufferGeometryUtils.js'
 
 /* ───────────── Konstanta & state ───────────── */
 const TAU = Math.PI * 2;
-const R = 125;        // jari-jari roda (m) → tinggi total ± 255 m, mirip Ain Dubai
-const H = 152;        // tinggi poros dari tanah (dinaikkan agar kabin tak menyentuh tanah)
-const SIDE = 4.2;     // jarak rim kiri/kanan dari bidang tengah (sumbu z)
-const N_CABIN = 48;
+let R = 125, H = 152, SIDE = 4.2, N_CABIN = 48, CAB_OFF = 7.2, CAB_Z = 0;
+let wheel, supportGroup, cabinGlass, cabinGlow, lamps, NL, lampMesh, CAB_SCALE, CAB_GLOW_SCALE;
+
 const frac = (x) => x - Math.floor(x);
 const $ = (id) => document.getElementById(id);
 
@@ -549,12 +548,29 @@ function buildingParts(type, w, d, h, oU, oV) {
   scene.add(quay);
 }
 
-/* ───────────── Roda ───────────── */
-const wheel = new THREE.Group();
-wheel.position.set(0, H, 0);
-scene.add(wheel);
-
+/* ───────────── Roda (5 model, dibangun ulang saat ganti) ───────────── */
+// R = jari-jari, H = tinggi poros. Skala 1 satuan = 1 m (tinggi total ≈ 2R + 27).
+const MODELS = [
+  { id: 'ain', icon: '🇦🇪', name: 'Ain Dubai', info: '250 m · Dubai · terbesar di dunia',
+    R: 125, SIDE: 4.2, N: 48, depth: 6, tube: 1.5, nt: 96, ns: 48, spokes: 'cross', legs: 'ain',
+    legSpread: 0.56, legDepth: 0.74, back: 1.2, cab: { s: [3.7, 3.2, 4.5], off: 7.2, z: 0 }, frame: '#c9d2e0', cabin: '#8fd3ff' },
+  { id: 'hr', icon: '🇺🇸', name: 'High Roller', info: '167,6 m · Las Vegas · 28 kabin bola',
+    R: 80, SIDE: 3.0, N: 28, depth: 3.6, tube: 1.0, nt: 64, ns: 32, spokes: 'radial', legs: 'ain',
+    legSpread: 0.42, legDepth: 0.5, back: 0, cab: { s: [4.7, 4.7, 4.7], off: 6.6, z: 0 }, frame: '#dfe3ea', cabin: '#cfe6ff' },
+  { id: 'sf', icon: '🇸🇬', name: 'Singapore Flyer', info: '165 m · Singapura · kabin kapsul panjang',
+    R: 79, SIDE: 2.8, N: 28, depth: 4.6, tube: 1.1, nt: 64, ns: 40, spokes: 'radial', legs: 'aframe2',
+    legSpread: 0.5, cab: { s: [6.4, 3.0, 3.9], off: 6.4, z: 0 }, frame: '#c4ccd8', cabin: '#ffe9a8', terminal: true },
+  { id: 'nc', icon: '🇨🇳', name: 'Star of Nanchang', info: '160 m · Nanchang · 60 kabin',
+    R: 76, SIDE: 3.4, N: 60, depth: 5, tube: 1.1, nt: 80, ns: 40, spokes: 'cross', legs: 'aframe2',
+    legSpread: 0.46, cab: { s: [2.6, 2.4, 3.0], off: 5.0, z: 0 }, frame: '#e8c76a', cabin: '#ffd9c2' },
+  { id: 'le', icon: '🇬🇧', name: 'London Eye', info: '135 m · London · 32 kapsul telur di sisi luar',
+    R: 62, SIDE: 2.2, N: 32, depth: 3.2, tube: 0.9, nt: 64, ns: 32, spokes: 'cross', legs: 'ain',
+    legSpread: 0.5, legDepth: 0.6, back: 1.35, cab: { s: [2.9, 3.7, 2.9], off: 4.8, z: 6.2 }, frame: '#f1f4f8', cabin: '#d8ecff' },
+];
+let MODEL = MODELS[0];
+const noRot = new THREE.Quaternion();
 const frameMat = new THREE.MeshStandardMaterial({ color: '#c9d2e0', metalness: 0.55, roughness: 0.38 });
+const baseMat = new THREE.MeshStandardMaterial({ color: 0x3a4258, roughness: 0.7 });
 
 const _Y = new THREE.Vector3(0, 1, 0), _d = new THREE.Vector3(), _q = new THREE.Quaternion();
 const _m = new THREE.Matrix4(), _s = new THREE.Vector3(), _p = new THREE.Vector3();
@@ -571,180 +587,192 @@ function place(mesh, i, a, b, rad) {
 }
 const pt = (rad, ang, z) => new THREE.Vector3(Math.cos(ang) * rad, Math.sin(ang) * rad, z);
 
-// Cincin rim (luar & dalam, kiri & kanan)
-function addRing(radius, tube, z) {
-  const m = new THREE.Mesh(new THREE.TorusGeometry(radius, tube, 10, 360), frameMat);
-  m.position.z = z;
-  wheel.add(m);
+function disposeTree(o) {
+  o.traverse((c) => {
+    if (c.geometry && c.geometry !== cylGeo) c.geometry.dispose();
+    if (c.material && c.material !== frameMat && c.material !== baseMat) c.material.dispose();
+  });
 }
-addRing(R, 1.5, SIDE); addRing(R, 1.5, -SIDE);
-addRing(R - 6, 0.9, SIDE); addRing(R - 6, 0.9, -SIDE);
 
-// Rangka truss + palang silang
-const NT = 96;
-const struts = new THREE.InstancedMesh(cylGeo, frameMat, NT * 5);
-{
-  let k = 0;
-  for (let i = 0; i < NT; i++) {
-    const a = (i / NT) * TAU, a2 = ((i + 0.5) / NT) * TAU, a3 = ((i + 1) / NT) * TAU;
-    place(struts, k++, pt(R, a, SIDE), pt(R, a, -SIDE), 0.55);
-    for (const z of [SIDE, -SIDE]) {
-      place(struts, k++, pt(R, a, z), pt(R - 6, a2, z), 0.45);
-      place(struts, k++, pt(R - 6, a2, z), pt(R, a3, z), 0.45);
+function buildWheel(M) {
+  if (wheel) { scene.remove(wheel, supportGroup, cabinGlass, cabinGlow); [wheel, supportGroup, cabinGlass, cabinGlow].forEach(disposeTree); }
+  MODEL = M;
+  R = M.R; SIDE = M.SIDE; N_CABIN = M.N; H = R + 27; CAB_OFF = M.cab.off; CAB_Z = M.cab.z;
+  const f = R / 125;
+  const ri = R - M.depth;           // jari-jari rim dalam
+  const hubR = Math.max(5, 9 * f);  // jari-jari hub
+
+  wheel = new THREE.Group();
+  wheel.position.set(0, H, 0);
+  scene.add(wheel);
+
+  // cincin rim
+  const addRing = (radius, tube, z) => {
+    const m = new THREE.Mesh(new THREE.TorusGeometry(radius, tube, 10, 300), frameMat);
+    m.position.z = z;
+    wheel.add(m);
+  };
+  for (const z of [SIDE, -SIDE]) { addRing(R, M.tube, z); addRing(ri, M.tube * 0.6, z); }
+
+  // rangka truss
+  const NT = M.nt;
+  const struts = new THREE.InstancedMesh(cylGeo, frameMat, NT * 5);
+  {
+    let k = 0;
+    for (let i = 0; i < NT; i++) {
+      const a = (i / NT) * TAU, a2 = ((i + 0.5) / NT) * TAU, a3 = ((i + 1) / NT) * TAU;
+      place(struts, k++, pt(R, a, SIDE), pt(R, a, -SIDE), M.tube * 0.37);
+      for (const z of [SIDE, -SIDE]) {
+        place(struts, k++, pt(R, a, z), pt(ri, a2, z), M.tube * 0.3);
+        place(struts, k++, pt(ri, a2, z), pt(R, a3, z), M.tube * 0.3);
+      }
     }
+    wheel.add(struts);
   }
-  wheel.add(struts);
-}
 
-// Jari-jari (kabel) dua keluarga menyilang
-const NS = 48;
-const spokes = new THREE.InstancedMesh(cylGeo, frameMat, NS * 2);
-const spokeEnds = []; // untuk penempatan lampu
-{
-  let k = 0;
-  for (let i = 0; i < NS; i++) {
-    const a = (i / NS) * TAU;
-    for (const sgn of [1, -1]) {
-      const hub = pt(9, a + sgn * 0.38, sgn * 3.6);
-      const rim = pt(R - 6, a, sgn * SIDE);
-      place(spokes, k++, hub, rim, 0.22);
-      spokeEnds.push([hub, rim, i]);
+  // jari-jari kabel
+  const NS = M.ns;
+  const spokes = new THREE.InstancedMesh(cylGeo, frameMat, NS * 2);
+  const spokeEnds = [];
+  {
+    let k = 0;
+    const off = M.spokes === 'cross' ? 0.38 * (48 / NS) : 0.1;
+    for (let i = 0; i < NS; i++) {
+      const a = (i / NS) * TAU;
+      for (const sgn of [1, -1]) {
+        const hub = pt(hubR, a + sgn * off, sgn * hubR * 0.4);
+        const rim = pt(ri, a, sgn * SIDE);
+        place(spokes, k++, hub, rim, 0.22 * Math.max(0.7, f));
+        spokeEnds.push([hub, rim, i]);
+      }
     }
+    wheel.add(spokes);
   }
-  wheel.add(spokes);
-}
 
-// Hub
-{
-  const hubBody = new THREE.Mesh(new THREE.CylinderGeometry(9, 9, 9, 40).rotateX(Math.PI / 2), frameMat);
-  wheel.add(hubBody);
-  for (const z of [4.8, -4.8]) {
-    const f = new THREE.Mesh(new THREE.CylinderGeometry(12.5, 12.5, 1.6, 40).rotateX(Math.PI / 2), frameMat);
-    f.position.z = z;
-    wheel.add(f);
+  // hub
+  {
+    const hubBody = new THREE.Mesh(new THREE.CylinderGeometry(hubR, hubR, hubR, 40).rotateX(Math.PI / 2), frameMat);
+    wheel.add(hubBody);
+    for (const z of [hubR * 0.53, -hubR * 0.53]) {
+      const fl = new THREE.Mesh(new THREE.CylinderGeometry(hubR * 1.39, hubR * 1.39, 1.6, 40).rotateX(Math.PI / 2), frameMat);
+      fl.position.z = z;
+      wheel.add(fl);
+    }
+    const cap = new THREE.Mesh(new THREE.SphereGeometry(hubR * 0.78, 28, 16), frameMat);
+    cap.scale.z = 0.6;
+    cap.position.z = hubR * 0.67;
+    wheel.add(cap);
   }
-  const cap = new THREE.Mesh(new THREE.SphereGeometry(7, 28, 16), frameMat);
-  cap.scale.z = 0.6;
-  cap.position.z = 6;
-  wheel.add(cap);
-}
 
-// Batang penyangga kabin (ikut berputar)
-const stems = new THREE.InstancedMesh(cylGeo, frameMat, N_CABIN);
-for (let i = 0; i < N_CABIN; i++) {
-  const a = (i / N_CABIN) * TAU;
-  place(stems, i, pt(R, a, 0), pt(R + 6.2, a, 0), 0.7);
-}
-wheel.add(stems);
-
-/* Kaki penyangga (satu sisi, ala Ain Dubai) – statis */
-const supportGroup = new THREE.Group();
-scene.add(supportGroup);
-function addBeam(a, b, rTop, rBot, mat = frameMat) {
-  const dir = new THREE.Vector3().subVectors(b, a);
-  const len = dir.length();
-  const geo = new THREE.CylinderGeometry(rTop, rBot, len, 16);
-  const mesh = new THREE.Mesh(geo, mat);
-  mesh.position.copy(a).add(b).multiplyScalar(0.5);
-  mesh.quaternion.setFromUnitVectors(_Y, dir.normalize());
-  supportGroup.add(mesh);
-  return mesh;
-}
-{
-  const hubBack = new THREE.Vector3(0, H, -6);
-  const axleEnd = new THREE.Vector3(0, H, -26);
-  addBeam(hubBack, axleEnd, 5, 5);
-  const topL = new THREE.Vector3(-6, H - 6, -24), topR = new THREE.Vector3(6, H - 6, -24);
-  const baseL = new THREE.Vector3(-70, 3, -92), baseR = new THREE.Vector3(70, 3, -92);
-  addBeam(baseL, topL, 5.2, 8);
-  addBeam(baseR, topR, 5.2, 8);
-  // palang silang antar-kaki
-  for (const f of [0.28, 0.55, 0.8]) {
-    addBeam(baseL.clone().lerp(topL, f), baseR.clone().lerp(topR, f), 1.6, 1.6);
-  }
-  // kaki belakang penahan
-  addBeam(new THREE.Vector3(0, 3, -150), new THREE.Vector3(0, H - 8, -26), 4, 7);
-  // pondasi
-  for (const bx of [-70, 70]) {
-    const foot = new THREE.Mesh(new THREE.BoxGeometry(26, 6, 26), new THREE.MeshStandardMaterial({ color: 0x3a4258, roughness: 0.7 }));
-    foot.position.set(bx, 3, -92);
-    supportGroup.add(foot);
-  }
-  const foot2 = new THREE.Mesh(new THREE.BoxGeometry(22, 6, 22), new THREE.MeshStandardMaterial({ color: 0x3a4258, roughness: 0.7 }));
-  foot2.position.set(0, 3, -150);
-  supportGroup.add(foot2);
-}
-
-/* ───────────── Kabin (tetap tegak) ───────────── */
-const cabinGlass = new THREE.InstancedMesh(
-  new THREE.SphereGeometry(1, 26, 18),
-  new THREE.MeshPhysicalMaterial({ color: 0xffffff, metalness: 0.1, roughness: 0.12, transparent: true, opacity: 0.38, depthWrite: false, clearcoat: 1, clearcoatRoughness: 0.1 }),
-  N_CABIN
-);
-const cabinGlow = new THREE.InstancedMesh(
-  new THREE.SphereGeometry(1, 18, 12),
-  new THREE.MeshBasicMaterial({ color: 0xffffff, toneMapped: false }),
-  N_CABIN
-);
-cabinGlass.renderOrder = 2;
-{
-  const tint = new THREE.Color('#8fd3ff');
+  // batang penyangga kabin (ikut berputar)
+  const stems = new THREE.InstancedMesh(cylGeo, frameMat, N_CABIN);
   for (let i = 0; i < N_CABIN; i++) {
-    cabinGlass.setColorAt(i, tint);
-    cabinGlow.setColorAt(i, tint);
+    const a = (i / N_CABIN) * TAU;
+    place(stems, i, pt(R, a, 0), pt(R + CAB_OFF - 1, a, CAB_Z), 0.6 * Math.max(0.7, f));
   }
-}
-scene.add(cabinGlass, cabinGlow);
-const CAB_SCALE = new THREE.Vector3(3.7, 3.2, 4.5);
-const CAB_GLOW_SCALE = CAB_SCALE.clone().multiplyScalar(0.88);
-const noRot = new THREE.Quaternion();
+  wheel.add(stems);
 
-/* ───────────── Lampu (InstancedMesh, warna per-instance) ───────────── */
-const lamps = []; // {x,y,z,th,r,rnd,k,sc}
-function addLamp(x, y, z, k, sc) {
-  const r = Math.hypot(x, y);
-  lamps.push({ x, y, z, th: frac(Math.atan2(y, x) / TAU), r: r / (R + 2), rnd: rand(), k, sc });
-}
-for (const side of [1, -1]) {
-  for (let i = 0; i < 240; i++) {
-    const a = (i / 240) * TAU;
-    addLamp(Math.cos(a) * (R + 2.2), Math.sin(a) * (R + 2.2), side * SIDE, i, 1.0);
-  }
-  for (let i = 0; i < 120; i++) {
-    const a = (i / 120) * TAU;
-    addLamp(Math.cos(a) * (R - 7.6), Math.sin(a) * (R - 7.6), side * SIDE, i, 0.8);
-  }
-  for (let i = 0; i < 24; i++) {
-    const a = (i / 24) * TAU;
-    addLamp(Math.cos(a) * 10.4, Math.sin(a) * 10.4, side * 5.9, i, 0.8);
-  }
-}
-{
-  let k = 0;
-  for (const [hub, rim, i] of spokeEnds) {
-    if (i % 2) continue;
-    for (let j = 0; j < 12; j++) {
-      const f = 0.16 + (j / 11) * 0.78;
-      const v = new THREE.Vector3().lerpVectors(hub, rim, f);
-      addLamp(v.x, v.y, v.z + Math.sign(v.z) * 0.5, k++, 0.65);
+  // kaki penyangga (statis)
+  supportGroup = new THREE.Group();
+  scene.add(supportGroup);
+  const addBeam = (a, b, rTop, rBot) => {
+    const dir = new THREE.Vector3().subVectors(b, a);
+    const mesh = new THREE.Mesh(new THREE.CylinderGeometry(rTop, rBot, dir.length(), 14), frameMat);
+    mesh.position.copy(a).add(b).multiplyScalar(0.5);
+    mesh.quaternion.setFromUnitVectors(_Y, dir.normalize());
+    supportGroup.add(mesh);
+  };
+  const foot = (x, z, w) => { const b = new THREE.Mesh(new THREE.BoxGeometry(w, 6, w), baseMat); b.position.set(x, 3, z); supportGroup.add(b); };
+  if (M.legs === 'ain') {
+    // satu sisi: as ke belakang, dua kaki melebar + penahan belakang
+    const ax = Math.max(18, 26 * f), ho = 6 * f, tw = 6 * f;
+    addBeam(new THREE.Vector3(0, H, -hubR * 0.67), new THREE.Vector3(0, H, -ax), 5 * f, 5 * f);
+    const topL = new THREE.Vector3(-tw, H - ho, -ax + 2), topR = new THREE.Vector3(tw, H - ho, -ax + 2);
+    const bz = -ax - M.legDepth * R * 0.6, bx = M.legSpread * R;
+    const baseL = new THREE.Vector3(-bx, 3, bz), baseR = new THREE.Vector3(bx, 3, bz);
+    addBeam(baseL, topL, 5.2 * f, 8 * f);
+    addBeam(baseR, topR, 5.2 * f, 8 * f);
+    for (const fr of [0.28, 0.55, 0.8]) addBeam(baseL.clone().lerp(topL, fr), baseR.clone().lerp(topR, fr), 1.5 * f, 1.5 * f);
+    if (M.back) { addBeam(new THREE.Vector3(0, 3, -ax - M.back * R), new THREE.Vector3(0, H - 8 * f, -ax), 4 * f, 7 * f); foot(0, -ax - M.back * R, 22 * f); }
+    foot(-bx, bz, 26 * f); foot(bx, bz, 26 * f);
+  } else {
+    // dua sisi: rangka-A di kiri & kanan roda + as menembus
+    const zs = SIDE + 4.2 * Math.max(0.8, f), sp = M.legSpread * R;
+    addBeam(new THREE.Vector3(0, H, -zs - 1.5), new THREE.Vector3(0, H, zs + 1.5), 3.6 * f, 3.6 * f);
+    for (const z of [zs, -zs]) {
+      addBeam(new THREE.Vector3(-sp, 3, z), new THREE.Vector3(0, H, z), 3.2 * f, 4.8 * f);
+      addBeam(new THREE.Vector3(sp, 3, z), new THREE.Vector3(0, H, z), 3.2 * f, 4.8 * f);
+      addBeam(new THREE.Vector3(-sp * 0.55, H * 0.45, z), new THREE.Vector3(sp * 0.55, H * 0.45, z), 1.2 * f, 1.2 * f);
+      foot(-sp, z, 14 * f); foot(sp, z, 14 * f);
+    }
+    for (const sx of [-sp, sp]) addBeam(new THREE.Vector3(sx, 3, zs), new THREE.Vector3(sx, 3, -zs), 1.4 * f, 1.4 * f);
+    if (M.terminal) {
+      const t = new THREE.Mesh(new THREE.BoxGeometry(150 * f, 16, 52 * f), new THREE.MeshStandardMaterial({ color: 0x9aa6bd, metalness: 0.3, roughness: 0.5 }));
+      t.position.set(0, 8, 36 * f); supportGroup.add(t);
+      const glass = new THREE.Mesh(new THREE.BoxGeometry(150 * f + 0.4, 6, 52 * f + 0.4), new THREE.MeshStandardMaterial({ color: 0x7fb6e6, emissive: 0x16324f, emissiveIntensity: 0.6, metalness: 0.2, roughness: 0.2 }));
+      glass.position.set(0, 9, 36 * f); supportGroup.add(glass);
     }
   }
+
+  // kabin
+  CAB_SCALE = new THREE.Vector3(...M.cab.s);
+  CAB_GLOW_SCALE = CAB_SCALE.clone().multiplyScalar(0.88);
+  cabinGlass = new THREE.InstancedMesh(
+    new THREE.SphereGeometry(1, 26, 18),
+    new THREE.MeshPhysicalMaterial({ color: 0xffffff, metalness: 0.1, roughness: 0.12, transparent: true, opacity: 0.38, depthWrite: false, clearcoat: 1, clearcoatRoughness: 0.1 }),
+    N_CABIN
+  );
+  cabinGlow = new THREE.InstancedMesh(new THREE.SphereGeometry(1, 18, 12), new THREE.MeshBasicMaterial({ color: 0xffffff, toneMapped: false }), N_CABIN);
+  cabinGlass.renderOrder = 2;
+  {
+    const tint = new THREE.Color(M.cabin);
+    for (let i = 0; i < N_CABIN; i++) { cabinGlass.setColorAt(i, tint); cabinGlow.setColorAt(i, tint); }
+  }
+  scene.add(cabinGlass, cabinGlow);
+
+  // lampu
+  lamps = [];
+  const addLamp = (x, y, z, k, sc) => {
+    const r = Math.hypot(x, y);
+    lamps.push({ x, y, z, th: frac(Math.atan2(y, x) / TAU), r: r / (R + 2), rnd: rand(), k, sc });
+  };
+  const nRim = Math.round((TAU * R) / 3.3), nIn = Math.round(nRim / 2), ls = Math.max(0.7, f);
+  for (const side of [1, -1]) {
+    for (let i = 0; i < nRim; i++) { const a = (i / nRim) * TAU; addLamp(Math.cos(a) * (R + 2.2 * ls), Math.sin(a) * (R + 2.2 * ls), side * SIDE, i, ls); }
+    for (let i = 0; i < nIn; i++) { const a = (i / nIn) * TAU; addLamp(Math.cos(a) * (ri - 1.6), Math.sin(a) * (ri - 1.6), side * SIDE, i, 0.8 * ls); }
+    for (let i = 0; i < 24; i++) { const a = (i / 24) * TAU; addLamp(Math.cos(a) * (hubR * 1.16), Math.sin(a) * (hubR * 1.16), side * hubR * 0.65, i, 0.8 * ls); }
+  }
+  {
+    let k = 0;
+    for (const [hub, rim, i] of spokeEnds) {
+      if (i % 2) continue;
+      for (let j = 0; j < 12; j++) {
+        const fr = 0.16 + (j / 11) * 0.78;
+        const v = new THREE.Vector3().lerpVectors(hub, rim, fr);
+        addLamp(v.x, v.y, v.z + Math.sign(v.z) * 0.5, k++, 0.65 * ls);
+      }
+    }
+  }
+  NL = lamps.length;
+  lampMesh = new THREE.InstancedMesh(new THREE.SphereGeometry(1, 8, 6), new THREE.MeshBasicMaterial({ color: 0xffffff, toneMapped: false }), NL);
+  lampMesh.instanceMatrix.setUsage(THREE.StaticDrawUsage);
+  for (let i = 0; i < NL; i++) {
+    const L = lamps[i];
+    _m.compose(_p.set(L.x, L.y, L.z), noRot, _s.setScalar(L.sc));
+    lampMesh.setMatrixAt(i, _m);
+    lampMesh.setColorAt(i, new THREE.Color(0xffffff));
+  }
+  lampMesh.frustumCulled = false;
+  wheel.add(lampMesh);
+
+  // bayangan & cahaya sorot
+  wheel.traverse((o) => { if (o.isMesh) o.castShadow = true; });
+  lampMesh.castShadow = false;
+  supportGroup.traverse((o) => { if (o.isMesh) o.castShadow = true; });
+  cabinGlow.castShadow = true;
+  glowFront.position.y = H; glowBack.position.y = H;
 }
-const NL = lamps.length;
-const lampMesh = new THREE.InstancedMesh(
-  new THREE.SphereGeometry(1, 8, 6),
-  new THREE.MeshBasicMaterial({ color: 0xffffff, toneMapped: false }),
-  NL
-);
-lampMesh.instanceMatrix.setUsage(THREE.StaticDrawUsage);
-for (let i = 0; i < NL; i++) {
-  const L = lamps[i];
-  _m.compose(_p.set(L.x, L.y, L.z), noRot, _s.setScalar(L.sc));
-  lampMesh.setMatrixAt(i, _m);
-  lampMesh.setColorAt(i, new THREE.Color(0xffffff));
-}
-lampMesh.frustumCulled = false;
-wheel.add(lampMesh);
+buildWheel(MODELS[0]);
 
 /* ───────────── Pengunjung berlalu-lalang ───────────── */
 const PEOPLE = 170, PSCALE = 1.1, PLAZA_Y = 2.7;
@@ -855,11 +883,6 @@ function updatePeople(dt) {
 }
 updatePeople(0.016);
 
-// bayangan
-wheel.traverse((o) => { if (o.isMesh) o.castShadow = true; });
-lampMesh.castShadow = false;
-supportGroup.traverse((o) => { if (o.isMesh) o.castShadow = true; });
-cabinGlow.castShadow = true;
 
 /* ───────────── Bantuan untuk mode baru ───────────── */
 const _c3 = new THREE.Color();
@@ -1037,21 +1060,27 @@ const MODES = [
 ];
 
 /* ───────────── Layar karakter (lampu piksel di tengah roda, tidak ikut berputar) ───────────── */
-const SCR_N = 26, SCR_SP = 8.4, SCR_HALF = SCR_N * SCR_SP / 2;
-const scrCells = [];
-for (let j = 0; j < SCR_N; j++) for (let i = 0; i < SCR_N; i++) {
-  const x = (i - (SCR_N - 1) / 2) * SCR_SP, y = ((SCR_N - 1) / 2 - j) * SCR_SP;
-  if (Math.hypot(x, y) <= R - 9) scrCells.push({ x, y, u: x / SCR_HALF, v: y / SCR_HALF });
+const SCR_N = 26;
+let scrCells = [], screenMesh = null;
+function buildScreen() {
+  if (screenMesh) { scene.remove(screenMesh); screenMesh.geometry.dispose(); screenMesh.material.dispose(); }
+  const sp = (2 * (R - 8)) / SCR_N, half = SCR_N * sp / 2;
+  scrCells = [];
+  for (let j = 0; j < SCR_N; j++) for (let i = 0; i < SCR_N; i++) {
+    const x = (i - (SCR_N - 1) / 2) * sp, y = ((SCR_N - 1) / 2 - j) * sp;
+    if (Math.hypot(x, y) <= R - 9) scrCells.push({ x, y, u: x / half, v: y / half });
+  }
+  screenMesh = new THREE.InstancedMesh(new THREE.SphereGeometry(1, 8, 6), new THREE.MeshBasicMaterial({ color: 0xffffff, toneMapped: false }), scrCells.length);
+  screenMesh.frustumCulled = false;
+  scrCells.forEach((c, i) => {
+    _m.compose(_p.set(c.x, H + c.y, 0), noRot, _s.setScalar(sp * 0.32));
+    screenMesh.setMatrixAt(i, _m);
+    screenMesh.setColorAt(i, new THREE.Color(0, 0, 0));
+  });
+  screenMesh.visible = false;
+  scene.add(screenMesh);
 }
-const screenMesh = new THREE.InstancedMesh(new THREE.SphereGeometry(1, 8, 6), new THREE.MeshBasicMaterial({ color: 0xffffff, toneMapped: false }), scrCells.length);
-screenMesh.frustumCulled = false;
-scrCells.forEach((c, i) => {
-  _m.compose(_p.set(c.x, H + c.y, 0), noRot, _s.setScalar(2.7));
-  screenMesh.setMatrixAt(i, _m);
-  screenMesh.setColorAt(i, new THREE.Color(0, 0, 0));
-});
-screenMesh.visible = false;
-scene.add(screenMesh);
+buildScreen();
 
 /* ───────────── UI ───────────── */
 const modesEl = $('modes');
@@ -1072,6 +1101,36 @@ function setMode(i) {
   $('modeName').textContent = `${MODE_ICONS[state.mode]} ${MODES[state.mode][0]}`;
 }
 setMode(0);
+
+/* ───────────── Ganti model bianglala ───────────── */
+const modelsEl = $('models');
+MODELS.forEach((M, i) => {
+  const b = document.createElement('button');
+  b.className = 'tile';
+  b.innerHTML = `<span class="e">${M.icon}</span><span>${M.name}</span>`;
+  b.title = `${M.name} — ${M.info}`;
+  b.addEventListener('click', () => setModel(i));
+  modelsEl.appendChild(b);
+});
+let modelIdx = 0;
+function setModel(i, keepView) {
+  modelIdx = (i + MODELS.length) % MODELS.length;
+  const M = MODELS[modelIdx];
+  buildWheel(M);
+  buildScreen();
+  setFrameColor(M.frame);
+  setCabinColor(M.cabin);
+  setMode(state.mode);
+  [...modelsEl.children].forEach((b, j) => b.classList.toggle('active', j === modelIdx));
+  $('modelInfo').textContent = `${M.name} — ${M.info}`;
+  if (!keepView) {
+    const dir = camera.position.clone().sub(controls.target).setY(0).normalize();
+    controls.target.set(0, H - 6, 0);
+    camera.position.set(dir.x * R * 3.2, H * 0.62, dir.z * R * 3.2);
+    controls.update();
+  }
+  renderer.shadowMap.needsUpdate = true;
+}
 
 function setSpeed(v) {
   state.rpm = v;
@@ -1376,7 +1435,7 @@ function frame() {
   const garr = cabinGlow.instanceColor.array;
   for (let i = 0; i < N_CABIN; i++) {
     const a = wheelAngle + (i / N_CABIN) * TAU;
-    cabPos.set(Math.cos(a) * (R + 7.2), H + Math.sin(a) * (R + 7.2), 0);
+    cabPos.set(Math.cos(a) * (R + CAB_OFF), H + Math.sin(a) * (R + CAB_OFF), CAB_Z);
     _m.compose(cabPos, noRot, CAB_SCALE);
     cabinGlass.setMatrixAt(i, _m);
     _m.compose(cabPos, noRot, CAB_GLOW_SCALE);
@@ -1422,6 +1481,7 @@ function frame() {
   if (firstFrame) { firstFrame = false; $('loading').classList.add('hide'); }
 }
 
+setModel(0, true);
 renderer.setAnimationLoop(frame);
 
 // hook untuk pengujian headless

@@ -18,6 +18,12 @@
   <h1>🎡 Bianglala <small>ayo main!</small></h1>
 
   <section>
+    <h2><i>🎡</i> Model</h2>
+    <div class="modes" id="models"></div>
+    <p class="note" id="modelInfo"></p>
+  </section>
+
+  <section>
     <h2><i>⏰</i> Waktu <span id="timeName"></span></h2>
     <div class="times" id="times"></div>
     <label class="switch"><span class="ic">🔁</span><span class="tx">Ganti waktu sendiri</span><input type="checkbox" id="autoTime"></label>
@@ -94,7 +100,7 @@
 <script>
 window.addEventListener('error',function(e){var l=document.getElementById('loading');if(l){l.classList.remove('hide');l.style.pointerEvents='auto';l.innerHTML='Gagal memuat bianglala.<br><small>'+(e.message||'error')+'<br>Pastikan browser mendukung WebGL.</small>';}});
 </script>
-<script src="app.js?v=7"></script>
+<script src="app.js?v=8"></script>
 <div id="musicToast" hidden>🔊 Ketuk layar untuk bunyikan musik</div>
 </body>
 </html>
