@@ -1098,7 +1098,7 @@ window.addEventListener('keydown', (e) => {
 /* ───────────── Musik (YouTube embed resmi) ───────────── */
 const MUSIC_ID = 'N3jCIKXM1Fs';
 {
-  let yt = null, ready = false;
+  let yt = null, ready = false, gestured = false, needUnmute = false;
   const btn = $('btnMusic'), note = $('musicNote'), st = $('musicState');
   const ytLink = `<a href="https://www.youtube.com/watch?v=${MUSIC_ID}" target="_blank" rel="noopener">Buka di YouTube</a>`;
   const setNote = (html) => { note.innerHTML = html; };
@@ -1112,7 +1112,15 @@ const MUSIC_ID = 'N3jCIKXM1Fs';
         videoId: MUSIC_ID, width: '100%', height: '100%',
         playerVars: { playsinline: 1, rel: 0, modestbranding: 1, loop: 1, playlist: MUSIC_ID, origin: location.origin },
         events: {
-          onReady: () => { ready = true; btn.disabled = false; yt.setVolume(+$('vol').value); },
+          onReady: () => {
+            ready = true; btn.disabled = false; yt.setVolume(+$('vol').value);
+            // Autoplay: coba berbunyi dulu; kalau diblokir browser, putar bisu lalu bunyikan di sentuhan pertama.
+            yt.playVideo();
+            setTimeout(() => {
+              const s = yt.getPlayerState();
+              if (s !== 1 && !gestured) { yt.mute(); yt.playVideo(); needUnmute = true; setNote('🔇 Musik jalan tanpa suara — ketuk layar sekali untuk membunyikan.'); }
+            }, 1200);
+          },
           onStateChange: (e) => {
             const playing = e.data === 1;
             btn.innerHTML = playing ? '<span class="ic">⏸️</span><span>Jeda musik</span>' : '<span class="ic">🎵</span><span>Putar musik</span>';
@@ -1127,6 +1135,15 @@ const MUSIC_ID = 'N3jCIKXM1Fs';
     sc.onerror = () => { setNote('Gagal memuat pemutar YouTube (cek koneksi internet). ' + ytLink); $('musicBox').hidden = true; };
     document.head.appendChild(sc);
   }
+  const onFirstGesture = (e) => {
+    if (gestured) return;
+    gestured = true;
+    ['pointerdown', 'keydown', 'touchstart'].forEach((t) => window.removeEventListener(t, onFirstGesture, true));
+    if (!ready) { const iv = setInterval(() => { if (ready) { clearInterval(iv); yt.unMute(); yt.setVolume(+$('vol').value); yt.playVideo(); } }, 200); return; }
+    if (needUnmute) { yt.unMute(); yt.setVolume(+$('vol').value); setNote(''); needUnmute = false; }
+    if (yt.getPlayerState() !== 1 && !(e.target && e.target.closest && e.target.closest('#btnMusic'))) yt.playVideo();
+  };
+  ['pointerdown', 'keydown', 'touchstart'].forEach((t) => window.addEventListener(t, onFirstGesture, true));
   btn.addEventListener('click', () => {
     if (!ready) return;
     yt.getPlayerState() === 1 ? yt.pauseVideo() : yt.playVideo();
