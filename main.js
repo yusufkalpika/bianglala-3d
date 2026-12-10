@@ -10,6 +10,7 @@ import * as BufferGeometryUtils from 'three/addons/utils/BufferGeometryUtils.js'
 /* ───────────── Konstanta & state ───────────── */
 const TAU = Math.PI * 2;
 let R = 125, H = 152, SIDE = 4.2, N_CABIN = 48, CAB_OFF = 7.2, CAB_Z = 0;
+let lobbyGroup = null;
 let wheel, supportGroup, cabinGlass, cabinGlow, lamps, NL, lampMesh, CAB_SCALE, CAB_GLOW_SCALE;
 
 const frac = (x) => x - Math.floor(x);
@@ -297,6 +298,7 @@ const signMat = new THREE.MeshBasicMaterial({ color: 0xffffff, toneMapped: false
 {
   const lobby = new THREE.Group();
   lobby.position.set(0, 2.7, 12);
+  lobbyGroup = lobby;
   scene.add(lobby);
   const add = (geo, mat, x, y, z, shadowRecv = false) => {
     const m = new THREE.Mesh(geo, mat);
@@ -556,16 +558,16 @@ const MODELS = [
     legSpread: 0.56, legDepth: 0.74, back: 1.2, cab: { s: [3.7, 3.2, 4.5], off: 7.2, z: 0 }, frame: '#c9d2e0', cabin: '#8fd3ff' },
   { id: 'hr', icon: '🎰', name: 'High Roller', info: '167,6 m · Las Vegas · 28 kabin bola',
     R: 80, SIDE: 3.0, N: 28, depth: 3.6, tube: 1.0, nt: 64, ns: 32, spokes: 'radial', legs: 'ain',
-    legSpread: 0.42, legDepth: 0.5, back: 0, cab: { s: [4.7, 4.7, 4.7], off: 6.6, z: 0 }, frame: '#dfe3ea', cabin: '#cfe6ff' },
-  { id: 'sf', icon: '🦁', name: 'Singapore Flyer', info: '165 m · Singapura · kabin kapsul panjang',
-    R: 79, SIDE: 2.8, N: 28, depth: 4.6, tube: 1.1, nt: 64, ns: 40, spokes: 'radial', legs: 'aframe2',
-    legSpread: 0.5, cab: { s: [6.4, 3.0, 3.9], off: 6.4, z: 0 }, frame: '#c4ccd8', cabin: '#ffe9a8', terminal: true },
+    legSpread: 0.42, legDepth: 0.5, back: 0, noStruts: true, cab: { s: [4.7, 4.7, 4.7], off: 6.6, z: 0 }, frame: '#dfe3ea', cabin: '#cfe6ff' },
+  { id: 'tj', icon: '🌉', name: 'Tianjin Eye', info: '120 m · Tianjin · berdiri di atas jembatan',
+    R: 57, SIDE: 3.0, N: 48, depth: 4.2, tube: 1.0, nt: 72, ns: 48, spokes: 'radial', legs: 'aframe2', bridge: true,
+    legSpread: 0.42, cab: { s: [2.5, 2.5, 2.7], off: 4.6, z: 0 }, frame: '#e9eef6', cabin: '#bfe3ff' },
   { id: 'nc', icon: '⭐', name: 'Star of Nanchang', info: '160 m · Nanchang · 60 kabin',
     R: 76, SIDE: 3.4, N: 60, depth: 5, tube: 1.1, nt: 80, ns: 40, spokes: 'cross', legs: 'aframe2',
     legSpread: 0.46, cab: { s: [2.6, 2.4, 3.0], off: 5.0, z: 0 }, frame: '#e8c76a', cabin: '#ffd9c2' },
-  { id: 'le', icon: '🕰️', name: 'London Eye', info: '135 m · London · 32 kapsul telur di sisi luar',
-    R: 62, SIDE: 2.2, N: 32, depth: 3.2, tube: 0.9, nt: 64, ns: 32, spokes: 'cross', legs: 'ain',
-    legSpread: 0.5, legDepth: 0.6, back: 1.35, cab: { s: [2.9, 3.7, 2.9], off: 4.8, z: 6.2 }, frame: '#f1f4f8', cabin: '#d8ecff' },
+  { id: 'ms', icon: '🏙️', name: 'Melbourne Star', info: '120 m · Melbourne · 21 kabin kotak, jari-jari bintang',
+    R: 57, SIDE: 2.4, N: 21, depth: 2.4, tube: 1.3, nt: 42, ns: 21, spokes: 'cross', legs: 'ain',
+    legSpread: 0.78, legDepth: 0.3, back: 0, cab: { shape: 'box', s: [3.4, 3.0, 3.2], off: 5.6, z: 0 }, frame: '#b8c2d0', cabin: '#ffd27a' },
 ];
 let MODEL = MODELS[0];
 const noRot = new THREE.Quaternion();
@@ -627,7 +629,7 @@ function buildWheel(M) {
         place(struts, k++, pt(ri, a2, z), pt(R, a3, z), M.tube * 0.3);
       }
     }
-    wheel.add(struts);
+    if (!M.noStruts) wheel.add(struts);
   }
 
   // jari-jari kabel
@@ -682,7 +684,8 @@ function buildWheel(M) {
     mesh.quaternion.setFromUnitVectors(_Y, dir.normalize());
     supportGroup.add(mesh);
   };
-  const foot = (x, z, w) => { const b = new THREE.Mesh(new THREE.BoxGeometry(w, 6, w), baseMat); b.position.set(x, 3, z); supportGroup.add(b); };
+  const by = M.bridge ? 10.5 : 3;
+  const foot = (x, z, w) => { const b = new THREE.Mesh(new THREE.BoxGeometry(w, 6, w), baseMat); b.position.set(x, by, z); supportGroup.add(b); };
   if (M.legs === 'ain') {
     // satu sisi: as ke belakang, dua kaki melebar + penahan belakang
     const ax = Math.max(18, 26 * f), ho = 6 * f, tw = 6 * f;
@@ -700,17 +703,17 @@ function buildWheel(M) {
     const zs = SIDE + 4.2 * Math.max(0.8, f), sp = M.legSpread * R;
     addBeam(new THREE.Vector3(0, H, -zs - 1.5), new THREE.Vector3(0, H, zs + 1.5), 3.6 * f, 3.6 * f);
     for (const z of [zs, -zs]) {
-      addBeam(new THREE.Vector3(-sp, 3, z), new THREE.Vector3(0, H, z), 3.2 * f, 4.8 * f);
-      addBeam(new THREE.Vector3(sp, 3, z), new THREE.Vector3(0, H, z), 3.2 * f, 4.8 * f);
+      addBeam(new THREE.Vector3(-sp, by, z), new THREE.Vector3(0, H, z), 3.2 * f, 4.8 * f);
+      addBeam(new THREE.Vector3(sp, by, z), new THREE.Vector3(0, H, z), 3.2 * f, 4.8 * f);
       addBeam(new THREE.Vector3(-sp * 0.55, H * 0.45, z), new THREE.Vector3(sp * 0.55, H * 0.45, z), 1.2 * f, 1.2 * f);
       foot(-sp, z, 14 * f); foot(sp, z, 14 * f);
     }
-    for (const sx of [-sp, sp]) addBeam(new THREE.Vector3(sx, 3, zs), new THREE.Vector3(sx, 3, -zs), 1.4 * f, 1.4 * f);
-    if (M.terminal) {
-      const t = new THREE.Mesh(new THREE.BoxGeometry(150 * f, 16, 52 * f), new THREE.MeshStandardMaterial({ color: 0x9aa6bd, metalness: 0.3, roughness: 0.5 }));
-      t.position.set(0, 8, 36 * f); supportGroup.add(t);
-      const glass = new THREE.Mesh(new THREE.BoxGeometry(150 * f + 0.4, 6, 52 * f + 0.4), new THREE.MeshStandardMaterial({ color: 0x7fb6e6, emissive: 0x16324f, emissiveIntensity: 0.6, metalness: 0.2, roughness: 0.2 }));
-      glass.position.set(0, 9, 36 * f); supportGroup.add(glass);
+    for (const sx of [-sp, sp]) addBeam(new THREE.Vector3(sx, by, zs), new THREE.Vector3(sx, by, -zs), 1.4 * f, 1.4 * f);
+    if (M.bridge) {
+      const deckMat = new THREE.MeshStandardMaterial({ color: 0x8e98aa, metalness: 0.35, roughness: 0.55 });
+      const deck = new THREE.Mesh(new THREE.BoxGeometry(440, 5, 36), deckMat); deck.position.set(0, 8, 0); supportGroup.add(deck);
+      for (const sz of [-17.5, 17.5]) { const rail = new THREE.Mesh(new THREE.BoxGeometry(440, 1.6, 0.6), frameMat); rail.position.set(0, 11.3, sz); supportGroup.add(rail); }
+      for (const px of [-190, -120, -60, 60, 120, 190]) { const pier = new THREE.Mesh(new THREE.BoxGeometry(8, 8, 30), baseMat); pier.position.set(px, 4, 0); supportGroup.add(pier); }
     }
   }
 
@@ -718,11 +721,11 @@ function buildWheel(M) {
   CAB_SCALE = new THREE.Vector3(...M.cab.s);
   CAB_GLOW_SCALE = CAB_SCALE.clone().multiplyScalar(0.88);
   cabinGlass = new THREE.InstancedMesh(
-    new THREE.SphereGeometry(1, 26, 18),
+    M.cab.shape === 'box' ? new THREE.BoxGeometry(2, 2, 2) : new THREE.SphereGeometry(1, 26, 18),
     new THREE.MeshPhysicalMaterial({ color: 0xffffff, metalness: 0.1, roughness: 0.12, transparent: true, opacity: 0.38, depthWrite: false, clearcoat: 1, clearcoatRoughness: 0.1 }),
     N_CABIN
   );
-  cabinGlow = new THREE.InstancedMesh(new THREE.SphereGeometry(1, 18, 12), new THREE.MeshBasicMaterial({ color: 0xffffff, toneMapped: false }), N_CABIN);
+  cabinGlow = new THREE.InstancedMesh(M.cab.shape === 'box' ? new THREE.BoxGeometry(2, 2, 2) : new THREE.SphereGeometry(1, 18, 12), new THREE.MeshBasicMaterial({ color: 0xffffff, toneMapped: false }), N_CABIN);
   cabinGlass.renderOrder = 2;
   {
     const tint = new THREE.Color(M.cabin);
@@ -771,6 +774,7 @@ function buildWheel(M) {
   supportGroup.traverse((o) => { if (o.isMesh) o.castShadow = true; });
   cabinGlow.castShadow = true;
   glowFront.position.y = H; glowBack.position.y = H;
+  if (lobbyGroup) lobbyGroup.visible = !M.bridge;
 }
 buildWheel(MODELS[0]);
 
