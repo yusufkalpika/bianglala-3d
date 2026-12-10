@@ -1,0 +1,1227 @@
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
+import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
+import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
+import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
+import { Water } from 'three/addons/objects/Water.js';
+import * as BufferGeometryUtils from 'three/addons/utils/BufferGeometryUtils.js';
+
+/* ───────────── Konstanta & state ───────────── */
+const TAU = Math.PI * 2;
+const R = 125;        // jari-jari roda (m) → tinggi total ± 255 m, mirip Ain Dubai
+const H = 152;        // tinggi poros dari tanah (dinaikkan agar kabin tak menyentuh tanah)
+const SIDE = 4.2;     // jarak rim kiri/kanan dari bidang tengah (sumbu z)
+const N_CABIN = 48;
+const frac = (x) => x - Math.floor(x);
+const $ = (id) => document.getElementById(id);
+
+const state = {
+  playing: true,
+  dir: 1,
+  rpm: 0.6,
+  mode: 0,
+  tempo: 1,
+  bright: 2,
+  auto: false,
+  lightColor: new THREE.Color('#38bdf8'),
+};
+const lightHex = { v: '#38bdf8' };
+
+/* ───────────── Renderer, kamera, composer ───────────── */
+const canvas = $('c');
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
+renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.0;
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFShadowMap;
+renderer.shadowMap.autoUpdate = false; // diperbarui manual 1x per frame
+
+const scene = new THREE.Scene();
+scene.fog = new THREE.FogExp2(0x1a1640, 0.00055);
+
+const camera = new THREE.PerspectiveCamera(48, 1, 1, 8000);
+camera.position.set(170, 100, 440);
+
+const controls = new OrbitControls(camera, canvas);
+controls.target.set(0, H - 6, 0);
+controls.enableDamping = true;
+controls.minDistance = 60;
+controls.maxDistance = 1500;
+controls.maxPolarAngle = Math.PI / 2 - 0.015;
+controls.autoRotateSpeed = 0.7;
+controls.update();
+
+const rt = new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: 4 });
+const composer = new EffectComposer(renderer, rt);
+composer.addPass(new RenderPass(scene, camera));
+const bloom = new UnrealBloomPass(new THREE.Vector2(1, 1), 0.85, 0.55, 0.18);
+composer.addPass(bloom);
+composer.addPass(new OutputPass());
+
+function resize() {
+  const w = window.innerWidth, h = window.innerHeight;
+  renderer.setSize(w, h, false);
+  composer.setPixelRatio(renderer.getPixelRatio());
+  composer.setSize(w, h);
+  camera.aspect = w / h;
+  camera.updateProjectionMatrix();
+}
+window.addEventListener('resize', resize);
+resize();
+
+/* ───────────── Langit, bintang, lantai ───────────── */
+function mulberry32(a) {
+  return () => {
+    a |= 0; a = (a + 0x6d2b79f5) | 0;
+    let t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+const rand = mulberry32(20261210);
+
+const sky = new THREE.Mesh(
+  new THREE.SphereGeometry(4000, 32, 16),
+  new THREE.ShaderMaterial({
+    side: THREE.BackSide, depthWrite: false, fog: false,
+    uniforms: {
+      top: { value: new THREE.Color('#03050f') },
+      mid: { value: new THREE.Color('#141a47') },
+      hor: { value: new THREE.Color('#5b3160') },
+    },
+    vertexShader: 'varying vec3 vP; void main(){ vP = normalize(position); gl_Position = projectionMatrix*modelViewMatrix*vec4(position,1.); }',
+    fragmentShader: `uniform vec3 top,mid,hor; varying vec3 vP;
+      void main(){ float h = max(vP.y,0.);
+        vec3 c = mix(hor, mid, smoothstep(0.,.16,h));
+        c = mix(c, top, smoothstep(.1,.65,h));
+        gl_FragColor = vec4(c,1.); }`,
+  })
+);
+sky.renderOrder = -10;
+scene.add(sky);
+
+let starsObj, windowsObj, bldMat;
+{
+  const n = 1400, pos = new Float32Array(n * 3);
+  for (let i = 0; i < n; i++) {
+    const u = rand(), v = rand() * 0.95 + 0.05;
+    const th = u * TAU, y = v, rr = Math.sqrt(1 - y * y);
+    pos.set([Math.cos(th) * rr * 3500, y * 3500, Math.sin(th) * rr * 3500], i * 3);
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  starsObj = new THREE.Points(g, new THREE.PointsMaterial({ color: 0x9aa6d6, size: 1.6, sizeAttenuation: false, fog: false, depthWrite: false, transparent: true }));
+  scene.add(starsObj);
+}
+
+const water = new THREE.Mesh(
+  new THREE.CircleGeometry(4000, 64).rotateX(-Math.PI / 2),
+  new THREE.MeshStandardMaterial({ color: 0x08121f, roughness: 0.22, metalness: 0.15 })
+);
+water.position.y = -0.3;
+scene.add(water);
+
+// Air realistis: normal map ombak prosedural (seamless) + pantulan
+function makeWaterNormals(N = 512) {
+  const c = document.createElement('canvas');
+  c.width = c.height = N;
+  const g = c.getContext('2d');
+  const img = g.createImageData(N, N);
+  const r = mulberry32(99);
+  const waves = [];
+  for (let i = 0; i < 16; i++) {
+    let kx = Math.round((r() - 0.5) * 18), ky = Math.round((r() - 0.5) * 18);
+    if (!kx && !ky) kx = 3;
+    waves.push([kx, ky, r() * TAU, 0.10 * (0.5 + r()), Math.hypot(kx, ky)]);
+  }
+  for (let y = 0; y < N; y++) {
+    for (let x = 0; x < N; x++) {
+      const u = x / N, v = y / N;
+      let dx = 0, dy = 0;
+      for (const [kx, ky, ph, a, k] of waves) {
+        const cv = Math.cos(TAU * (kx * u + ky * v) + ph) * a;
+        dx += cv * kx / k; dy += cv * ky / k;
+      }
+      let nx = -dx, ny = -dy, nz = 1;
+      const l = Math.hypot(nx, ny, nz); nx /= l; ny /= l; nz /= l;
+      const o = (y * N + x) * 4;
+      img.data[o] = (nx * 0.5 + 0.5) * 255; img.data[o + 1] = (ny * 0.5 + 0.5) * 255; img.data[o + 2] = (nz * 0.5 + 0.5) * 255; img.data[o + 3] = 255;
+    }
+  }
+  g.putImageData(img, 0, 0);
+  const t = new THREE.CanvasTexture(c);
+  t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  t.anisotropy = 8;
+  return t;
+}
+const waterReal = new Water(new THREE.PlaneGeometry(8000, 8000), {
+  textureWidth: 512, textureHeight: 512,
+  waterNormals: makeWaterNormals(),
+  sunDirection: new THREE.Vector3(0, 1, 0), sunColor: 0xffffff, waterColor: 0x0a2236,
+  distortionScale: 2.6, fog: true, alpha: 1,
+});
+waterReal.rotation.x = -Math.PI / 2;
+waterReal.position.y = -0.2;
+waterReal.material.uniforms.size.value = 3.5;
+scene.add(waterReal);
+water.visible = false;
+
+// Paving prosedural: ubin, nat, bintik, noda
+function makePaving(size = 1024, tiles = 8) {
+  const c = document.createElement('canvas');
+  c.width = c.height = size;
+  const g = c.getContext('2d');
+  const ts = size / tiles, r = mulberry32(7);
+  g.fillStyle = '#5d636c'; g.fillRect(0, 0, size, size);
+  for (let y = 0; y < tiles; y++) for (let x = 0; x < tiles; x++) {
+    const v = 150 + r() * 36;
+    g.fillStyle = `rgb(${v | 0},${(v + 3) | 0},${(v + 9) | 0})`;
+    g.fillRect(x * ts + 3, y * ts + 3, ts - 6, ts - 6);
+  }
+  for (let i = 0; i < 16000; i++) {
+    const v = (r() * 255) | 0;
+    g.fillStyle = `rgba(${v},${v},${v},0.07)`;
+    g.fillRect(r() * size, r() * size, 1 + r() * 2, 1 + r() * 2);
+  }
+  for (let i = 0; i < 12; i++) {
+    const x = r() * size, y = r() * size, rad = 30 + r() * 90;
+    const gr = g.createRadialGradient(x, y, 0, x, y, rad);
+    gr.addColorStop(0, 'rgba(35,40,50,0.2)'); gr.addColorStop(1, 'rgba(35,40,50,0)');
+    g.fillStyle = gr; g.fillRect(x - rad, y - rad, rad * 2, rad * 2);
+  }
+  const t = new THREE.CanvasTexture(c);
+  t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  t.colorSpace = THREE.SRGBColorSpace;
+  t.anisotropy = renderer.capabilities.getMaxAnisotropy();
+  return t;
+}
+const paveTex = makePaving();
+paveTex.repeat.set(24, 24);
+const topMat = new THREE.MeshStandardMaterial({ map: paveTex, bumpMap: paveTex, bumpScale: 2.5, roughness: 0.72, metalness: 0.05 });
+const sideMat = new THREE.MeshStandardMaterial({ color: 0x4a5160, roughness: 0.8, metalness: 0.1 });
+const platform = new THREE.Mesh(new THREE.CylinderGeometry(190, 200, 3, 96), [sideMat, topMat, sideMat]);
+platform.position.y = 1.2;
+platform.receiveShadow = true;
+scene.add(platform);
+
+// plaza tengah: ubin lebih gelap, diputar 45°
+const paveTex2 = paveTex.clone();
+paveTex2.needsUpdate = true;
+paveTex2.repeat.set(12, 12);
+paveTex2.center.set(0.5, 0.5);
+paveTex2.rotation = Math.PI / 4;
+const plaza = new THREE.Mesh(
+  new THREE.CircleGeometry(92, 96).rotateX(-Math.PI / 2),
+  new THREE.MeshStandardMaterial({ map: paveTex2, bumpMap: paveTex2, bumpScale: 2, color: 0xdde2ea, roughness: 0.55, metalness: 0.1 })
+);
+plaza.position.y = 2.74;
+plaza.receiveShadow = true;
+scene.add(plaza);
+
+const platformRingMat = new THREE.MeshBasicMaterial({ color: 0x38bdf8, toneMapped: false });
+const platformRing = new THREE.Mesh(new THREE.TorusGeometry(188, 0.9, 6, 200).rotateX(Math.PI / 2), platformRingMat);
+platformRing.position.y = 2.9;
+scene.add(platformRing);
+const innerRing = new THREE.Mesh(new THREE.TorusGeometry(93, 0.55, 6, 160).rotateX(Math.PI / 2), platformRingMat);
+innerRing.position.y = 2.95;
+scene.add(innerRing);
+
+// pagar tepi
+const railMat = new THREE.MeshStandardMaterial({ color: 0xaab2c0, metalness: 0.7, roughness: 0.3 });
+{
+  const rail = new THREE.Mesh(new THREE.TorusGeometry(196, 0.35, 8, 240).rotateX(Math.PI / 2), railMat);
+  rail.position.y = 5.2;
+  scene.add(rail);
+  const NP2 = 120;
+  const posts = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.3, 0.3, 2.6, 6).translate(0, 1.3, 0), railMat, NP2);
+  const mm = new THREE.Matrix4();
+  for (let i = 0; i < NP2; i++) {
+    const a = (i / NP2) * TAU;
+    posts.setMatrixAt(i, mm.makeTranslation(Math.cos(a) * 196, 2.7, Math.sin(a) * 196));
+  }
+  scene.add(posts);
+}
+
+// lampu taman (menyala sesuai waktu)
+const lampPostMat = new THREE.MeshBasicMaterial({ color: 0xffffff, toneMapped: false });
+{
+  const NLP = 24, mm = new THREE.Matrix4();
+  const poles = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.25, 0.4, 10, 8).translate(0, 5, 0), railMat, NLP);
+  const bulbs = new THREE.InstancedMesh(new THREE.SphereGeometry(1.1, 10, 8), lampPostMat, NLP);
+  for (let i = 0; i < NLP; i++) {
+    const a = ((i + 0.5) / NLP) * TAU, x = Math.cos(a) * 176, z = Math.sin(a) * 176;
+    poles.setMatrixAt(i, mm.makeTranslation(x, 2.7, z));
+    bulbs.setMatrixAt(i, mm.makeTranslation(x, 13.1, z));
+  }
+  scene.add(poles, bulbs);
+}
+
+// pohon palem (instanced)
+{
+  const NPALM = 30, FR = 9;
+  const trunks = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.55, 0.95, 1, 7).translate(0, 0.5, 0), new THREE.MeshStandardMaterial({ color: '#7a5c3e', roughness: 0.9 }), NPALM);
+  const leaves = new THREE.InstancedMesh(new THREE.ConeGeometry(1.0, 9, 4).translate(0, 4.5, 0), new THREE.MeshStandardMaterial({ color: '#2f6f3c', roughness: 0.85, side: THREE.DoubleSide }), NPALM * FR);
+  const m = new THREE.Matrix4(), pos = new THREE.Vector3(), sc = new THREE.Vector3(), crown = new THREE.Vector3();
+  const qLean = new THREE.Quaternion(), qy = new THREE.Quaternion(), qt = new THREE.Quaternion(), eu = new THREE.Euler();
+  const Zax = new THREE.Vector3(0, 0, 1), Yax = new THREE.Vector3(0, 1, 0);
+  const feet = [[-70, -92], [70, -92], [0, -150]];
+  let n = 0, li = 0, tries = 0;
+  while (n < NPALM && tries++ < 800) {
+    const a = rand() * TAU, rr = 140 + rand() * 42, x = Math.cos(a) * rr, z = Math.sin(a) * rr;
+    if (feet.some(([fx, fz]) => Math.hypot(x - fx, z - fz) < 36)) continue;
+    const h = 11 + rand() * 6;
+    pos.set(x, 2.7, z);
+    qLean.setFromEuler(eu.set((rand() - 0.5) * 0.14, 0, (rand() - 0.5) * 0.14));
+    trunks.setMatrixAt(n, m.compose(pos, qLean, sc.set(1, h, 1)));
+    crown.set(0, h, 0).applyQuaternion(qLean).add(pos);
+    for (let k = 0; k < FR; k++) {
+      qt.setFromAxisAngle(Zax, -(1.0 + rand() * 0.55));
+      qy.setFromAxisAngle(Yax, (k / FR) * TAU + rand() * 0.4);
+      qy.multiply(qt);
+      leaves.setMatrixAt(li++, m.compose(crown, qy, sc.set(1, 0.8 + rand() * 0.4, 0.28)));
+    }
+    n++;
+  }
+  trunks.count = n; leaves.count = li;
+  scene.add(trunks, leaves);
+}
+
+// gedung lobi / terminal di bawah roda
+const lobbyGlass = new THREE.MeshStandardMaterial({ color: 0x35607f, metalness: 0.55, roughness: 0.18, emissive: 0xffc27a, emissiveIntensity: 0.3 });
+const lobbyConc = new THREE.MeshStandardMaterial({ color: 0xe4e8ee, roughness: 0.6, metalness: 0.05 });
+const signMat = new THREE.MeshBasicMaterial({ color: 0xffffff, toneMapped: false, side: THREE.DoubleSide });
+{
+  const lobby = new THREE.Group();
+  lobby.position.set(0, 2.7, 12);
+  scene.add(lobby);
+  const add = (geo, mat, x, y, z, shadowRecv = false) => {
+    const m = new THREE.Mesh(geo, mat);
+    m.position.set(x, y, z);
+    m.castShadow = true; m.receiveShadow = shadowRecv;
+    lobby.add(m);
+    return m;
+  };
+  add(new THREE.BoxGeometry(62, 0.6, 24), lobbyConc, 0, 0.3, 0, true);             // alas
+  add(new THREE.BoxGeometry(60, 10, 22), lobbyGlass, 0, 5.3, 0);                    // aula kaca
+  add(new THREE.BoxGeometry(70, 1.4, 32), lobbyConc, 0, 11.0, 0, true);             // atap
+  add(new THREE.BoxGeometry(58, 0.5, 20), new THREE.MeshStandardMaterial({ color: 0x2a303c, roughness: 0.8 }), 0, 11.85, 0, true); // panel atap
+  // kolom teras depan
+  for (let x = -30; x <= 30; x += 10) add(new THREE.CylinderGeometry(0.55, 0.55, 10.4, 12), railMat, x, 5.8, 14.6);
+  // tiang kaca (mullion)
+  const mull = new THREE.InstancedMesh(new THREE.BoxGeometry(0.35, 10, 0.35), railMat, 58);
+  const mm = new THREE.Matrix4();
+  let k = 0;
+  for (let x = -30; x <= 30; x += 3) { mull.setMatrixAt(k++, mm.makeTranslation(x, 5.3, 11.1)); mull.setMatrixAt(k++, mm.makeTranslation(x, 5.3, -11.1)); }
+  for (let z = -9; z <= 9; z += 3) { mull.setMatrixAt(k++, mm.makeTranslation(30.1, 5.3, z)); mull.setMatrixAt(k++, mm.makeTranslation(-30.1, 5.3, z)); }
+  mull.count = k;
+  lobby.add(mull);
+  // pintu masuk
+  add(new THREE.BoxGeometry(10, 6, 0.4), new THREE.MeshStandardMaterial({ color: 0x0e1520, roughness: 0.3, metalness: 0.6, emissive: 0xffd9a0, emissiveIntensity: 0.5 }), 0, 3.6, 11.15);
+  // papan nama di atas atap
+  const c = document.createElement('canvas');
+  c.width = 1024; c.height = 160;
+  const g = c.getContext('2d');
+  g.fillStyle = '#0b1220'; g.fillRect(0, 0, 1024, 160);
+  g.strokeStyle = '#38bdf8'; g.lineWidth = 6; g.strokeRect(6, 6, 1012, 148);
+  g.fillStyle = '#e8f6ff'; g.font = '700 96px system-ui, Arial, sans-serif';
+  g.textAlign = 'center'; g.textBaseline = 'middle';
+  g.fillText('BIANGLALA 3D', 512, 84);
+  const st = new THREE.CanvasTexture(c);
+  st.colorSpace = THREE.SRGBColorSpace;
+  st.anisotropy = 8;
+  signMat.map = st;
+  const sign = new THREE.Mesh(new THREE.PlaneGeometry(30, 4.7), signMat);
+  sign.position.set(0, 15.2, 14.5);
+  lobby.add(sign);
+  for (const x of [-14, 14]) add(new THREE.BoxGeometry(0.5, 4.5, 0.5), railMat, x, 14.0, 14.4);
+}
+
+/* Cahaya adegan */
+const hemi = new THREE.HemisphereLight(0x6f86c8, 0x0b0b1a, 0.7);
+scene.add(hemi);
+const moon = new THREE.DirectionalLight(0x9db5ff, 1.1);
+moon.position.set(-250, 420, 320);
+moon.castShadow = true;
+moon.shadow.mapSize.set(2048, 2048);
+Object.assign(moon.shadow.camera, { left: -300, right: 300, top: 300, bottom: -300, near: 50, far: 1400 });
+moon.shadow.bias = -0.0004;
+moon.shadow.normalBias = 0.8;
+scene.add(moon);
+const sunDisc = new THREE.Mesh(new THREE.SphereGeometry(1, 24, 16), new THREE.MeshBasicMaterial({ color: 0xffffff, toneMapped: false, fog: false }));
+scene.add(sunDisc);
+
+const glowFront = new THREE.PointLight(0x38bdf8, 2200, 700, 2);
+glowFront.position.set(0, H, 75);
+const glowBack = new THREE.PointLight(0x38bdf8, 1400, 600, 2);
+glowBack.position.set(0, H, -70);
+const glowGround = new THREE.PointLight(0x38bdf8, 2600, 700, 2);
+glowGround.position.set(0, 18, 130);
+scene.add(glowFront, glowBack, glowGround);
+
+/* ───────────── Cakrawala kota ───────────── */
+// Fasad prosedural: jendela kaca + nat beton; peta emisif untuk jendela menyala malam hari
+const CW = 3.2, CH = 3.8, CELLS = 16, TILE_W = CW * CELLS, TILE_H = CH * CELLS;
+function makeFacade() {
+  const S = 1024, CS = S / CELLS;
+  const dc = document.createElement('canvas'), ec = document.createElement('canvas');
+  dc.width = dc.height = ec.width = ec.height = S;
+  const d = dc.getContext('2d'), e = ec.getContext('2d');
+  const r = mulberry32(31);
+  e.fillStyle = '#000'; e.fillRect(0, 0, S, S);
+  const lit = ['#ffd9a0', '#ffcf8a', '#ffe8c2', '#bfe0ff', '#ffffff', '#ffb86b'];
+  for (let cy = 0; cy < CELLS; cy++) for (let cx = 0; cx < CELLS; cx++) {
+    const x = cx * CS, y = cy * CS;
+    const w = 172 + ((r() * 20) | 0);
+    d.fillStyle = `rgb(${w},${w + 4},${w + 12})`; d.fillRect(x, y, CS, CS);
+    const wx = x + CS * 0.13, wy = y + CS * 0.17, ww = CS * 0.74, wh = CS * 0.6, v = r() * 28;
+    const gr = d.createLinearGradient(0, wy, 0, wy + wh);
+    gr.addColorStop(0, `rgb(${(120 + v) | 0},${(165 + v) | 0},${(205 + v) | 0})`);
+    gr.addColorStop(1, `rgb(${(40 + v * 0.4) | 0},${(70 + v * 0.4) | 0},${(100 + v * 0.4) | 0})`);
+    d.fillStyle = gr; d.fillRect(wx, wy, ww, wh);
+    d.fillStyle = 'rgba(30,38,50,0.55)'; d.fillRect(wx + ww / 2 - 1, wy, 2, wh);
+    d.fillStyle = 'rgba(20,26,36,0.6)'; d.fillRect(wx, wy + wh - 2, ww, 2);
+    if (r() < 0.42) {
+      e.globalAlpha = 0.55 + r() * 0.45;
+      e.fillStyle = lit[(r() * lit.length) | 0];
+      e.fillRect(wx + 1, wy + 1, ww - 2, wh - 3);
+      e.globalAlpha = 1;
+    }
+  }
+  const mk = (c) => {
+    const t = new THREE.CanvasTexture(c);
+    t.wrapS = t.wrapT = THREE.RepeatWrapping;
+    t.colorSpace = THREE.SRGBColorSpace;
+    t.anisotropy = renderer.capabilities.getMaxAnisotropy();
+    return t;
+  };
+  return { map: mk(dc), emissive: mk(ec) };
+}
+const facade = makeFacade();
+bldMat = new THREE.MeshStandardMaterial({
+  map: facade.map, emissiveMap: facade.emissive, emissive: 0xffffff, emissiveIntensity: 1.3,
+  vertexColors: true, roughness: 0.32, metalness: 0.25,
+});
+
+const tints = ['#ffffff', '#e8dcc8', '#cfd9ea', '#b9c4d6', '#f2e4cf', '#a8b6c8', '#dfe9f3'].map((c) => new THREE.Color(c));
+const roundTo = (v, step, min = 1) => Math.max(min, Math.round(v / step)) * step;
+function setRoofUV(g) {
+  const uv = g.attributes.uv;
+  for (let i = 0; i < uv.count; i++) uv.setXY(i, 0.003 + uv.getX(i) * 0.004, 0.003 + uv.getY(i) * 0.004);
+}
+function boxFacade(w, h, d, offU, offV) {
+  const g = new THREE.BoxGeometry(w, h, d).translate(0, h / 2, 0);
+  const uv = g.attributes.uv, nm = g.attributes.normal;
+  for (let i = 0; i < uv.count; i++) {
+    const u = uv.getX(i), v = uv.getY(i);
+    if (Math.abs(nm.getY(i)) > 0.5) uv.setXY(i, 0.003 + u * 0.004, 0.003 + v * 0.004);
+    else if (Math.abs(nm.getX(i)) > 0.5) uv.setXY(i, (u * d) / TILE_W + offU, (v * h) / TILE_H + offV);
+    else uv.setXY(i, (u * w) / TILE_W + offU, (v * h) / TILE_H + offV);
+  }
+  return g;
+}
+function cylFacade(rt, rb, h, seg, offU, offV) {
+  const g = new THREE.CylinderGeometry(rt, rb, h, seg).translate(0, h / 2, 0);
+  const cells = Math.max(4, Math.round((TAU * (rt + rb) / 2) / CW));
+  const uv = g.attributes.uv, nm = g.attributes.normal;
+  for (let i = 0; i < uv.count; i++) {
+    const u = uv.getX(i), v = uv.getY(i);
+    if (Math.abs(nm.getY(i)) > 0.5) uv.setXY(i, 0.003 + u * 0.004, 0.003 + v * 0.004);
+    else uv.setXY(i, (u * cells) / CELLS + offU, (v * h) / TILE_H + offV);
+  }
+  return g;
+}
+function pyramid(w, d, h) {
+  const g = new THREE.CylinderGeometry(0.01, 0.5, h, 4, 1).rotateY(Math.PI / 4).scale(w * 1.4142, 1, d * 1.4142).translate(0, h / 2, 0);
+  setRoofUV(g);
+  return g;
+}
+function antenna(h) {
+  const g = new THREE.CylinderGeometry(0.15, 0.6, h, 6).translate(0, h / 2, 0);
+  setRoofUV(g);
+  return g;
+}
+// bangun satu gedung → daftar geometri (koordinat lokal, alas di y=0)
+function buildingParts(type, w, d, h, oU, oV) {
+  const parts = [];
+  const put = (g, y) => { g.translate(0, y, 0); parts.push(g); };
+  if (type === 0) {                      // menara kotak (kadang bermahkota piramida)
+    put(boxFacade(w, h, d, oU, oV), 0);
+    if (rand() < 0.35) put(pyramid(w, d, roundTo(h * 0.12, CH, 3)), h);
+    else if (rand() < 0.5) put(antenna(10 + rand() * 20), h);
+  } else if (type === 1) {               // podium + menara + puncak bertingkat
+    const pw = roundTo(w * 1.4, CW, 4), pd = roundTo(d * 1.4, CW, 4), ph = roundTo(10 + rand() * 14, CH, 2);
+    put(boxFacade(pw, ph, pd, oU, oV), 0);
+    put(boxFacade(w, h, d, oU, oV), ph);
+    const w2 = roundTo(w * 0.6, CW, 3), d2 = roundTo(d * 0.6, CW, 3), h2 = roundTo(h * 0.3, CH, 3);
+    put(boxFacade(w2, h2, d2, oU, oV), ph + h);
+    put(antenna(14 + rand() * 24), ph + h + h2);
+  } else if (type === 2) {               // menara silinder
+    const rr = Math.max(roundTo(Math.min(w, d) / 2, 1, 5), 6);
+    put(cylFacade(rr * 0.9, rr, h, 28, oU, oV), 0);
+    put(cylFacade(rr * 0.55, rr * 0.6, roundTo(h * 0.12, CH, 2), 20, oU, oV), h);
+    if (rand() < 0.6) put(antenna(12 + rand() * 22), h + roundTo(h * 0.12, CH, 2));
+  } else if (type === 3) {               // menara dengan mahkota piramida tinggi
+    put(boxFacade(w, h, d, oU, oV), 0);
+    put(pyramid(w, d, roundTo(w * 1.1, CH, 4)), h);
+  } else {                               // tiga tingkat mengecil (ala wedding-cake)
+    const h1 = roundTo(h * 0.55, CH, 3), h2 = roundTo(h * 0.3, CH, 3), h3 = roundTo(h * 0.15, CH, 2);
+    put(boxFacade(w, h1, d, oU, oV), 0);
+    put(boxFacade(roundTo(w * 0.75, CW, 3), h2, roundTo(d * 0.75, CW, 3), oU, oV), h1);
+    put(boxFacade(roundTo(w * 0.5, CW, 3), h3, roundTo(d * 0.5, CW, 3), oU, oV), h1 + h2);
+    put(antenna(10 + rand() * 18), h1 + h2 + h3);
+  }
+  return parts;
+}
+{
+  const NB = 190, placed = [], geos = [], beacons = [];
+  const q = new THREE.Quaternion(), p = new THREE.Vector3(), one = new THREE.Vector3(1, 1, 1), m4 = new THREE.Matrix4(), Yax = new THREE.Vector3(0, 1, 0);
+  let tries = 0;
+  while (placed.length < NB && tries++ < 4000) {
+    const ang = rand() * TAU, dist = 540 + Math.pow(rand(), 1.25) * 900;
+    const w = roundTo(18 + rand() * 30, CW, 5), d = roundTo(18 + rand() * 30, CW, 5);
+    const h = roundTo(45 + Math.pow(rand(), 2.2) * 330, CH, 6);
+    const rad = Math.hypot(w, d) / 2;
+    const x = Math.cos(ang) * dist, z = Math.sin(ang) * dist;
+    if (placed.some(([px, pz, pr]) => Math.hypot(x - px, z - pz) < rad + pr + 10)) continue;
+    placed.push([x, z, rad]);
+    const tr = rand(), type = tr < 0.36 ? 0 : tr < 0.55 ? 1 : tr < 0.7 ? 2 : tr < 0.85 ? 3 : 4;
+    const parts = buildingParts(type, w, d, h, ((rand() * CELLS) | 0) / CELLS, ((rand() * CELLS) | 0) / CELLS);
+    const tint = tints[(rand() * tints.length) | 0];
+    const yaw = rand() < 0.75 ? ang + (rand() - 0.5) * 0.15 : rand() * Math.PI;
+    q.setFromAxisAngle(Yax, yaw);
+    m4.compose(p.set(x, 0.4, z), q, one);
+    let topY = 0;
+    for (const g of parts) {
+      const n = g.attributes.position.count, col = new Float32Array(n * 3);
+      for (let i = 0; i < n; i++) { col[i * 3] = tint.r; col[i * 3 + 1] = tint.g; col[i * 3 + 2] = tint.b; }
+      g.setAttribute('color', new THREE.BufferAttribute(col, 3));
+      g.computeBoundingBox();
+      topY = Math.max(topY, g.boundingBox.max.y);
+      g.applyMatrix4(m4);
+      geos.push(g);
+    }
+    if (topY > 200) beacons.push([x, topY + 1.5, z]);
+  }
+  const city = new THREE.Mesh(BufferGeometryUtils.mergeGeometries(geos, false), bldMat);
+  scene.add(city);
+  const bm = new THREE.InstancedMesh(new THREE.SphereGeometry(1.8, 8, 6), new THREE.MeshBasicMaterial({ color: new THREE.Color(3, 0.12, 0.08), toneMapped: false }), beacons.length);
+  beacons.forEach(([x, y, z], i) => bm.setMatrixAt(i, m4.makeTranslation(x, y, z)));
+  scene.add(bm);
+
+  // menara jarum di kejauhan
+  const spire = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.8, 16, 560, 10).translate(0, 280, 0),
+    new THREE.MeshStandardMaterial({ color: 0x7d869e, roughness: 0.4, metalness: 0.5 })
+  );
+  spire.position.set(-430, 0.4, -720);
+  scene.add(spire);
+  const beacon = new THREE.Mesh(new THREE.SphereGeometry(3.2, 10, 8), new THREE.MeshBasicMaterial({ color: new THREE.Color(3, 0.15, 0.1), toneMapped: false }));
+  beacon.position.set(-430, 562, -720);
+  scene.add(beacon);
+}
+
+// daratan kota (blok & jalan) + tepi dermaga
+{
+  const S = 512, c = document.createElement('canvas');
+  c.width = c.height = S;
+  const g = c.getContext('2d'), r = mulberry32(5);
+  g.fillStyle = '#272b33'; g.fillRect(0, 0, S, S);
+  g.fillStyle = '#434a56'; g.fillRect(42, 42, S - 84, S - 84);
+  g.fillStyle = '#383e49'; g.fillRect(120, 120, S - 240, S - 240);
+  for (let i = 0; i < 5000; i++) { const v = (r() * 255) | 0; g.fillStyle = `rgba(${v},${v},${v},0.05)`; g.fillRect(r() * S, r() * S, 2, 2); }
+  g.fillStyle = '#d8d2b0';
+  for (let i = 0; i < S; i += 40) { g.fillRect(i, 0, 18, 3); g.fillRect(0, i, 3, 18); }
+  const t = new THREE.CanvasTexture(c);
+  t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  t.colorSpace = THREE.SRGBColorSpace;
+  t.anisotropy = renderer.capabilities.getMaxAnisotropy();
+  t.repeat.set(60, 60);
+  const land = new THREE.Mesh(new THREE.RingGeometry(470, 4000, 128).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ map: t, roughness: 0.9, metalness: 0 }));
+  land.position.y = 0.35;
+  scene.add(land);
+  const quay = new THREE.Mesh(new THREE.RingGeometry(461, 471, 128).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ color: 0x6a717e, roughness: 0.85 }));
+  quay.position.y = 0.4;
+  scene.add(quay);
+}
+
+/* ───────────── Roda ───────────── */
+const wheel = new THREE.Group();
+wheel.position.set(0, H, 0);
+scene.add(wheel);
+
+const frameMat = new THREE.MeshStandardMaterial({ color: '#c9d2e0', metalness: 0.55, roughness: 0.38 });
+
+const _Y = new THREE.Vector3(0, 1, 0), _d = new THREE.Vector3(), _q = new THREE.Quaternion();
+const _m = new THREE.Matrix4(), _s = new THREE.Vector3(), _p = new THREE.Vector3();
+const cylGeo = new THREE.CylinderGeometry(1, 1, 1, 8, 1, false);
+function place(mesh, i, a, b, rad) {
+  _d.subVectors(b, a);
+  const len = _d.length();
+  _d.normalize();
+  _q.setFromUnitVectors(_Y, _d);
+  _p.addVectors(a, b).multiplyScalar(0.5);
+  _s.set(rad, len, rad);
+  _m.compose(_p, _q, _s);
+  mesh.setMatrixAt(i, _m);
+}
+const pt = (rad, ang, z) => new THREE.Vector3(Math.cos(ang) * rad, Math.sin(ang) * rad, z);
+
+// Cincin rim (luar & dalam, kiri & kanan)
+function addRing(radius, tube, z) {
+  const m = new THREE.Mesh(new THREE.TorusGeometry(radius, tube, 10, 360), frameMat);
+  m.position.z = z;
+  wheel.add(m);
+}
+addRing(R, 1.5, SIDE); addRing(R, 1.5, -SIDE);
+addRing(R - 6, 0.9, SIDE); addRing(R - 6, 0.9, -SIDE);
+
+// Rangka truss + palang silang
+const NT = 96;
+const struts = new THREE.InstancedMesh(cylGeo, frameMat, NT * 5);
+{
+  let k = 0;
+  for (let i = 0; i < NT; i++) {
+    const a = (i / NT) * TAU, a2 = ((i + 0.5) / NT) * TAU, a3 = ((i + 1) / NT) * TAU;
+    place(struts, k++, pt(R, a, SIDE), pt(R, a, -SIDE), 0.55);
+    for (const z of [SIDE, -SIDE]) {
+      place(struts, k++, pt(R, a, z), pt(R - 6, a2, z), 0.45);
+      place(struts, k++, pt(R - 6, a2, z), pt(R, a3, z), 0.45);
+    }
+  }
+  wheel.add(struts);
+}
+
+// Jari-jari (kabel) dua keluarga menyilang
+const NS = 48;
+const spokes = new THREE.InstancedMesh(cylGeo, frameMat, NS * 2);
+const spokeEnds = []; // untuk penempatan lampu
+{
+  let k = 0;
+  for (let i = 0; i < NS; i++) {
+    const a = (i / NS) * TAU;
+    for (const sgn of [1, -1]) {
+      const hub = pt(9, a + sgn * 0.38, sgn * 3.6);
+      const rim = pt(R - 6, a, sgn * SIDE);
+      place(spokes, k++, hub, rim, 0.22);
+      spokeEnds.push([hub, rim, i]);
+    }
+  }
+  wheel.add(spokes);
+}
+
+// Hub
+{
+  const hubBody = new THREE.Mesh(new THREE.CylinderGeometry(9, 9, 9, 40).rotateX(Math.PI / 2), frameMat);
+  wheel.add(hubBody);
+  for (const z of [4.8, -4.8]) {
+    const f = new THREE.Mesh(new THREE.CylinderGeometry(12.5, 12.5, 1.6, 40).rotateX(Math.PI / 2), frameMat);
+    f.position.z = z;
+    wheel.add(f);
+  }
+  const cap = new THREE.Mesh(new THREE.SphereGeometry(7, 28, 16), frameMat);
+  cap.scale.z = 0.6;
+  cap.position.z = 6;
+  wheel.add(cap);
+}
+
+// Batang penyangga kabin (ikut berputar)
+const stems = new THREE.InstancedMesh(cylGeo, frameMat, N_CABIN);
+for (let i = 0; i < N_CABIN; i++) {
+  const a = (i / N_CABIN) * TAU;
+  place(stems, i, pt(R, a, 0), pt(R + 6.2, a, 0), 0.7);
+}
+wheel.add(stems);
+
+/* Kaki penyangga (satu sisi, ala Ain Dubai) – statis */
+const supportGroup = new THREE.Group();
+scene.add(supportGroup);
+function addBeam(a, b, rTop, rBot, mat = frameMat) {
+  const dir = new THREE.Vector3().subVectors(b, a);
+  const len = dir.length();
+  const geo = new THREE.CylinderGeometry(rTop, rBot, len, 16);
+  const mesh = new THREE.Mesh(geo, mat);
+  mesh.position.copy(a).add(b).multiplyScalar(0.5);
+  mesh.quaternion.setFromUnitVectors(_Y, dir.normalize());
+  supportGroup.add(mesh);
+  return mesh;
+}
+{
+  const hubBack = new THREE.Vector3(0, H, -6);
+  const axleEnd = new THREE.Vector3(0, H, -26);
+  addBeam(hubBack, axleEnd, 5, 5);
+  const topL = new THREE.Vector3(-6, H - 6, -24), topR = new THREE.Vector3(6, H - 6, -24);
+  const baseL = new THREE.Vector3(-70, 3, -92), baseR = new THREE.Vector3(70, 3, -92);
+  addBeam(baseL, topL, 5.2, 8);
+  addBeam(baseR, topR, 5.2, 8);
+  // palang silang antar-kaki
+  for (const f of [0.28, 0.55, 0.8]) {
+    addBeam(baseL.clone().lerp(topL, f), baseR.clone().lerp(topR, f), 1.6, 1.6);
+  }
+  // kaki belakang penahan
+  addBeam(new THREE.Vector3(0, 3, -150), new THREE.Vector3(0, H - 8, -26), 4, 7);
+  // pondasi
+  for (const bx of [-70, 70]) {
+    const foot = new THREE.Mesh(new THREE.BoxGeometry(26, 6, 26), new THREE.MeshStandardMaterial({ color: 0x3a4258, roughness: 0.7 }));
+    foot.position.set(bx, 3, -92);
+    supportGroup.add(foot);
+  }
+  const foot2 = new THREE.Mesh(new THREE.BoxGeometry(22, 6, 22), new THREE.MeshStandardMaterial({ color: 0x3a4258, roughness: 0.7 }));
+  foot2.position.set(0, 3, -150);
+  supportGroup.add(foot2);
+}
+
+/* ───────────── Kabin (tetap tegak) ───────────── */
+const cabinGlass = new THREE.InstancedMesh(
+  new THREE.SphereGeometry(1, 26, 18),
+  new THREE.MeshPhysicalMaterial({ color: 0xffffff, metalness: 0.1, roughness: 0.12, transparent: true, opacity: 0.38, depthWrite: false, clearcoat: 1, clearcoatRoughness: 0.1 }),
+  N_CABIN
+);
+const cabinGlow = new THREE.InstancedMesh(
+  new THREE.SphereGeometry(1, 18, 12),
+  new THREE.MeshBasicMaterial({ color: 0xffffff, toneMapped: false }),
+  N_CABIN
+);
+cabinGlass.renderOrder = 2;
+{
+  const tint = new THREE.Color('#8fd3ff');
+  for (let i = 0; i < N_CABIN; i++) {
+    cabinGlass.setColorAt(i, tint);
+    cabinGlow.setColorAt(i, tint);
+  }
+}
+scene.add(cabinGlass, cabinGlow);
+const CAB_SCALE = new THREE.Vector3(3.7, 3.2, 4.5);
+const CAB_GLOW_SCALE = CAB_SCALE.clone().multiplyScalar(0.88);
+const noRot = new THREE.Quaternion();
+
+/* ───────────── Lampu (InstancedMesh, warna per-instance) ───────────── */
+const lamps = []; // {x,y,z,th,r,rnd,k,sc}
+function addLamp(x, y, z, k, sc) {
+  const r = Math.hypot(x, y);
+  lamps.push({ x, y, z, th: frac(Math.atan2(y, x) / TAU), r: r / (R + 2), rnd: rand(), k, sc });
+}
+for (const side of [1, -1]) {
+  for (let i = 0; i < 240; i++) {
+    const a = (i / 240) * TAU;
+    addLamp(Math.cos(a) * (R + 2.2), Math.sin(a) * (R + 2.2), side * SIDE, i, 1.0);
+  }
+  for (let i = 0; i < 120; i++) {
+    const a = (i / 120) * TAU;
+    addLamp(Math.cos(a) * (R - 7.6), Math.sin(a) * (R - 7.6), side * SIDE, i, 0.8);
+  }
+  for (let i = 0; i < 24; i++) {
+    const a = (i / 24) * TAU;
+    addLamp(Math.cos(a) * 10.4, Math.sin(a) * 10.4, side * 5.9, i, 0.8);
+  }
+}
+{
+  let k = 0;
+  for (const [hub, rim, i] of spokeEnds) {
+    if (i % 2) continue;
+    for (let j = 0; j < 12; j++) {
+      const f = 0.16 + (j / 11) * 0.78;
+      const v = new THREE.Vector3().lerpVectors(hub, rim, f);
+      addLamp(v.x, v.y, v.z + Math.sign(v.z) * 0.5, k++, 0.65);
+    }
+  }
+}
+const NL = lamps.length;
+const lampMesh = new THREE.InstancedMesh(
+  new THREE.SphereGeometry(1, 8, 6),
+  new THREE.MeshBasicMaterial({ color: 0xffffff, toneMapped: false }),
+  NL
+);
+lampMesh.instanceMatrix.setUsage(THREE.StaticDrawUsage);
+for (let i = 0; i < NL; i++) {
+  const L = lamps[i];
+  _m.compose(_p.set(L.x, L.y, L.z), noRot, _s.setScalar(L.sc));
+  lampMesh.setMatrixAt(i, _m);
+  lampMesh.setColorAt(i, new THREE.Color(0xffffff));
+}
+lampMesh.frustumCulled = false;
+wheel.add(lampMesh);
+
+/* ───────────── Pengunjung berlalu-lalang ───────────── */
+const PEOPLE = 170, PSCALE = 1.1, PLAZA_Y = 2.7;
+const pGroup = new THREE.Group();
+scene.add(pGroup);
+const pMat = new THREE.MeshStandardMaterial({ roughness: 0.85, metalness: 0 });
+const pTorso = new THREE.InstancedMesh(new THREE.CapsuleGeometry(0.27, 0.55, 3, 8), pMat, PEOPLE);
+const pHead = new THREE.InstancedMesh(new THREE.SphereGeometry(0.2, 10, 8), pMat, PEOPLE);
+const pLegs = new THREE.InstancedMesh(new THREE.BoxGeometry(0.15, 0.85, 0.17).translate(0, -0.425, 0), pMat, PEOPLE * 2);
+const pArms = new THREE.InstancedMesh(new THREE.BoxGeometry(0.1, 0.6, 0.12).translate(0, -0.3, 0), pMat, PEOPLE * 2);
+[pTorso, pHead, pLegs, pArms].forEach((m) => { m.frustumCulled = false; pGroup.add(m); });
+const pick = (a) => a[(Math.random() * a.length) | 0];
+const SHIRTS = ['#e5484d', '#3b82f6', '#f5c542', '#34d399', '#f8fafc', '#a78bfa', '#fb923c', '#14b8a6', '#ef4444', '#1f2937'].map((c) => new THREE.Color(c));
+const PANTS = ['#1e293b', '#334155', '#475569', '#78350f', '#0f172a', '#3f3f46'].map((c) => new THREE.Color(c));
+const SKINS = ['#f1c9a5', '#d9a07a', '#a9724b', '#7a4b2f', '#f6d7bd'].map((c) => new THREE.Color(c));
+const LOBBY_RECT = { x0: -31.6, x1: 31.6, z0: 0, z1: 24.0 };   // badan gedung lobi (dunia)
+const inLobby = (x, z) => x > LOBBY_RECT.x0 && x < LOBBY_RECT.x1 && z > LOBBY_RECT.z0 && z < LOBBY_RECT.z1;
+function lineBlocked(x0, z0, x1, z1) {
+  for (let i = 1; i < 14; i++) {
+    const t = i / 14;
+    if (inLobby(x0 + (x1 - x0) * t, z0 + (z1 - z0) * t)) return true;
+  }
+  return false;
+}
+const people = [];
+function pickTarget(p) {
+  if (p.z > 26 && Math.random() < 0.28) {            // antre masuk lobi
+    p.mode = 'enter'; p.tx = (Math.random() - 0.5) * 8; p.tz = 24.8;
+    if (!lineBlocked(p.x, p.z, p.tx, p.tz)) return;
+  }
+  p.mode = 'walk';
+  for (let k = 0; k < 40; k++) {
+    let x, z;
+    if (Math.random() < 0.4) { x = (Math.random() - 0.5) * 150; z = 26 + Math.random() * 60; }   // plaza depan lobi
+    else { const a = Math.random() * TAU, rr = 14 + Math.sqrt(Math.random()) * 165; x = Math.cos(a) * rr; z = Math.sin(a) * rr; }
+    if (Math.hypot(x, z) > 182 || inLobby(x, z) || lineBlocked(p.x, p.z, x, z)) continue;
+    p.tx = x; p.tz = z;
+    return;
+  }
+  p.tx = p.x; p.tz = p.z + 1;
+}
+for (let i = 0; i < PEOPLE; i++) {
+  const p = { x: 0, z: 0, h: Math.random() * TAU, phase: Math.random() * TAU, speed: (1.1 + Math.random() * 0.8) * 1.4, state: 'walk', timer: 0, mode: 'walk', tx: 0, tz: 0 };
+  do {
+    if (Math.random() < 0.45) { p.x = (Math.random() - 0.5) * 150; p.z = 26 + Math.random() * 60; }
+    else { const a = Math.random() * TAU, rr = 14 + Math.sqrt(Math.random()) * 165; p.x = Math.cos(a) * rr; p.z = Math.sin(a) * rr; }
+  } while (Math.hypot(p.x, p.z) > 182 || inLobby(p.x, p.z));
+  pickTarget(p);
+  people.push(p);
+  const shirt = pick(SHIRTS), pants = pick(PANTS);
+  pTorso.setColorAt(i, shirt);
+  pHead.setColorAt(i, pick(SKINS));
+  pLegs.setColorAt(i * 2, pants); pLegs.setColorAt(i * 2 + 1, pants);
+  pArms.setColorAt(i * 2, shirt); pArms.setColorAt(i * 2 + 1, shirt);
+}
+const _PM = new THREE.Matrix4(), _LM = new THREE.Matrix4(), _MM = new THREE.Matrix4();
+const _pq = new THREE.Quaternion(), _pp = new THREE.Vector3(), _ps = new THREE.Vector3(), _Yp = new THREE.Vector3(0, 1, 0);
+function setPart(mesh, idx, ox, oy, swing) {
+  _LM.makeRotationX(swing);
+  _LM.setPosition(ox, oy, 0);
+  _MM.multiplyMatrices(_PM, _LM);
+  mesh.setMatrixAt(idx, _MM);
+}
+function updatePeople(dt) {
+  if (!pGroup.visible) return;
+  for (let i = 0; i < PEOPLE; i++) {
+    const p = people[i];
+    let moving = false;
+    if (p.state === 'inside') {
+      p.timer -= dt;
+      if (p.timer <= 0) { p.state = 'walk'; p.x = (Math.random() - 0.5) * 6; p.z = 24.8; p.h = 0; p.mode = 'walk'; pickTarget(p); }
+    } else if (p.state === 'idle') {
+      p.timer -= dt;
+      if (p.timer <= 0) { p.state = 'walk'; pickTarget(p); }
+    } else {
+      const dx = p.tx - p.x, dz = p.tz - p.z, d = Math.hypot(dx, dz);
+      if (d < 0.9) {
+        if (p.mode === 'enter') { p.state = 'inside'; p.timer = 4 + Math.random() * 10; }
+        else { p.state = 'idle'; p.timer = Math.random() * 4; }
+      } else {
+        let diff = Math.atan2(dx, dz) - p.h;
+        diff = Math.atan2(Math.sin(diff), Math.cos(diff));
+        p.h += diff * Math.min(1, dt * 6);
+        p.x += Math.sin(p.h) * p.speed * dt;
+        p.z += Math.cos(p.h) * p.speed * dt;
+        moving = true;
+        p.phase += p.speed * dt * 2.6;
+      }
+    }
+    if (p.state === 'inside') {
+      _PM.makeScale(0.0001, 0.0001, 0.0001);
+    } else {
+      _pq.setFromAxisAngle(_Yp, p.h);
+      _pp.set(p.x, PLAZA_Y + (moving ? Math.abs(Math.sin(p.phase)) * 0.04 : 0), p.z);
+      _ps.setScalar(PSCALE);
+      _PM.compose(_pp, _pq, _ps);
+    }
+    const sw = moving ? Math.sin(p.phase) * 0.62 : 0;
+    setPart(pTorso, i, 0, 1.15, 0);
+    setPart(pHead, i, 0, 1.82, 0);
+    setPart(pLegs, i * 2, -0.12, 0.85, sw);
+    setPart(pLegs, i * 2 + 1, 0.12, 0.85, -sw);
+    setPart(pArms, i * 2, -0.36, 1.55, -sw * 0.8);
+    setPart(pArms, i * 2 + 1, 0.36, 1.55, sw * 0.8);
+  }
+  pTorso.instanceMatrix.needsUpdate = true; pHead.instanceMatrix.needsUpdate = true;
+  pLegs.instanceMatrix.needsUpdate = true; pArms.instanceMatrix.needsUpdate = true;
+}
+updatePeople(0.016);
+
+// bayangan
+wheel.traverse((o) => { if (o.isMesh) o.castShadow = true; });
+lampMesh.castShadow = false;
+supportGroup.traverse((o) => { if (o.isMesh) o.castShadow = true; });
+cabinGlow.castShadow = true;
+
+/* ───────────── 12 mode lampu ───────────── */
+const WHITE = new THREE.Color(1, 1, 1);
+// fn(th, r, rnd, k, t, c, c2, hue, out)
+const MODES = [
+  ['Terang',      (th, r, rnd, k, t, c, c2, hue, out) => { out.copy(c); }],
+  ['Kedip',     (th, r, rnd, k, t, c, c2, hue, out) => { out.copy(c).multiplyScalar(Math.sin(t * TAU * 1.1) > 0 ? 1 : 0.04); }],
+  ['Komet',   (th, r, rnd, k, t, c, c2, hue, out) => { const d = frac(t * 0.3 - th * 2); out.copy(c).multiplyScalar(0.05 + Math.exp(-d * 5) * 1.5); }],
+  ['Pelangi',   (th, r, rnd, k, t, c, c2, hue, out) => { out.setHSL(frac(th + t * 0.12), 1, 0.5, THREE.SRGBColorSpace); }],
+  ['Denyut',       (th, r, rnd, k, t, c, c2, hue, out) => { out.copy(c).multiplyScalar(0.12 + 0.88 * (0.5 + 0.5 * Math.sin(t * TAU * 0.45))); }],
+  ['Bintang',   (th, r, rnd, k, t, c, c2, hue, out) => {
+    const s = Math.sin(t * (2.5 + rnd * 5) + rnd * 60);
+    out.copy(c).multiplyScalar(s > 0.6 ? 1.7 : 0.08);
+    if (s > 0.9) out.lerp(WHITE, 0.55);
+  }],
+  ['Ombak',    (th, r, rnd, k, t, c, c2, hue, out) => { const w = 0.5 + 0.5 * Math.sin(TAU * (r * 2.5 - t * 0.5)); out.copy(c).multiplyScalar(0.08 + 0.92 * w * w); }],
+  ['Dua Warna', (th, r, rnd, k, t, c, c2, hue, out) => { out.copy(((k + Math.floor(t * 2.2)) & 1) ? c : c2).multiplyScalar(0.9); }],
+  ['Kincir',      (th, r, rnd, k, t, c, c2, hue, out) => { const s = Math.floor(frac(th + t * 0.08) * 8); out.copy(s & 1 ? c2 : c); }],
+  ['Sirene',       (th, r, rnd, k, t, c, c2, hue, out) => {
+    const flip = (Math.floor(t * 3) & 1) === 0, left = th < 0.5;
+    out.copy(flip === left ? c : c2).multiplyScalar(frac(t * 3) < 0.7 ? 1 : 0.12);
+  }],
+  ['Spiral',       (th, r, rnd, k, t, c, c2, hue, out) => {
+    const v = frac(th * 3 + r * 2 - t * 0.25);
+    out.setHSL(frac(hue + v * 0.35), 1, 0.5, THREE.SRGBColorSpace).multiplyScalar(v < 0.5 ? 1 : 0.12);
+  }],
+  ['Warna-warni',      (th, r, rnd, k, t, c, c2, hue, out) => { out.setHSL(frac(hue + t * 0.07 + th * 0.35), 1, 0.55, THREE.SRGBColorSpace); }],
+];
+
+/* ───────────── UI ───────────── */
+const modesEl = $('modes');
+const KEYS = ['1', '2', '3', '4', '5', '6', '7', '8', '9', '0', '-', '='];
+const MODE_ICONS = ['💡', '✨', '☄️', '🌈', '💓', '⭐', '🌊', '🎀', '🌀', '🚨', '🍭', '🎨'];
+MODES.forEach(([name], i) => {
+  const b = document.createElement('button');
+  b.className = 'tile';
+  b.innerHTML = `<span class="e">${MODE_ICONS[i]}</span><span>${name}</span>`;
+  b.title = `Tombol ${KEYS[i]}`;
+  b.addEventListener('click', () => setMode(i));
+  modesEl.appendChild(b);
+});
+function setMode(i) {
+  state.mode = (i + MODES.length) % MODES.length;
+  [...modesEl.children].forEach((b, j) => b.classList.toggle('active', j === state.mode));
+  $('modeName').textContent = `${MODE_ICONS[state.mode]} ${MODES[state.mode][0]}`;
+}
+setMode(0);
+
+function setSpeed(v) {
+  state.rpm = v;
+  $('speed').value = v;
+  $('outSpeed').textContent = v <= 0 ? '— diam' : v < 0.4 ? '— pelan 🐢' : v < 1.2 ? '— sedang 🚶' : v < 3 ? '— cepat 🐇' : '— ngebut 🚀';
+}
+$('speed').addEventListener('input', (e) => setSpeed(+e.target.value));
+document.querySelectorAll('#speedChips button').forEach((b) => b.addEventListener('click', () => setSpeed(+b.dataset.speed)));
+setSpeed(state.rpm);
+
+function setPlaying(p) {
+  state.playing = p;
+  $('btnPlay').innerHTML = p ? '<span class="ic">⏸️</span><span>Berhenti</span>' : '<span class="ic">▶️</span><span>Jalan</span>';
+  $('btnPlay').classList.toggle('stop', p);
+  $('btnPlay').classList.toggle('go', !p);
+}
+$('btnPlay').addEventListener('click', () => setPlaying(!state.playing));
+$('btnReverse').addEventListener('click', () => { state.dir *= -1; });
+
+$('tempo').addEventListener('input', (e) => { state.tempo = +e.target.value; $('outTempo').textContent = `${state.tempo.toFixed(2)}×`; });
+$('bright').addEventListener('input', (e) => { state.bright = +e.target.value; $('outBright').textContent = `${state.bright.toFixed(2)}×`; });
+$('outTempo').textContent = '1.00×';
+$('outBright').textContent = '2.00×';
+$('autoMode').addEventListener('change', (e) => { state.auto = e.target.checked; autoTimer = 0; });
+
+function setLightColor(hex) {
+  lightHex.v = hex;
+  state.lightColor.set(hex);
+  $('colLight').value = hex;
+}
+$('colLight').addEventListener('input', (e) => setLightColor(e.target.value));
+const cabinTint = new THREE.Color('#8fd3ff');
+function setCabinColor(hex) {
+  const c = new THREE.Color(hex);
+  for (let i = 0; i < N_CABIN; i++) cabinGlass.setColorAt(i, c);
+  cabinGlass.instanceColor.needsUpdate = true;
+  cabinTint.copy(c);
+  $('colCabin').value = hex;
+}
+function setFrameColor(hex) { frameMat.color.set(hex); $('colFrame').value = hex; }
+$('colFrame').addEventListener('input', (e) => setFrameColor(e.target.value));
+$('colCabin').addEventListener('input', (e) => setCabinColor(e.target.value));
+function makeSwatches(id, colors, fn) {
+  const box = $(id);
+  colors.forEach((hex) => {
+    const b = document.createElement('button');
+    b.style.background = hex;
+    b.title = hex;
+    b.setAttribute('aria-label', `Warna ${hex}`);
+    b.addEventListener('click', () => { fn(hex); [...box.children].forEach((x) => x.classList.toggle('sel', x === b)); });
+    box.appendChild(b);
+  });
+}
+makeSwatches('swLight', ['#38bdf8', '#ff3b6b', '#ffb020', '#4ade80', '#a78bfa', '#ffffff', '#ff7a1a'], setLightColor);
+makeSwatches('swFrame', ['#c9d2e0', '#ffffff', '#ffd166', '#ff6b6b', '#4ecdc4', '#a78bfa', '#3b4252'], setFrameColor);
+makeSwatches('swCabin', ['#8fd3ff', '#ffb3c7', '#ffe08a', '#b8f2c9', '#d4b8ff', '#ffffff', '#ff9f68'], setCabinColor);
+
+$('chkPeople').addEventListener('change', (e) => { pGroup.visible = e.target.checked; });
+function setWaterReflection(on) { waterReal.visible = on; water.visible = !on; }
+$('chkWater').addEventListener('change', (e) => setWaterReflection(e.target.checked));
+if (window.innerWidth <= 720) { $('chkWater').checked = false; setWaterReflection(false); }
+$('chkBloom').addEventListener('change', (e) => { bloom.enabled = e.target.checked; });
+$('chkOrbit').addEventListener('change', (e) => { controls.autoRotate = e.target.checked; });
+
+const panel = $('panel'), tgl = $('togglePanel');
+function setPanel(open) {
+  panel.classList.toggle('closed', !open);
+  tgl.classList.toggle('show', !open);
+  tgl.setAttribute('aria-expanded', String(open));
+}
+tgl.addEventListener('click', () => setPanel(true));
+// tombol tutup ada di judul panel
+{
+  const x = document.createElement('button');
+  x.textContent = '✕';
+  x.title = 'Sembunyikan panel';
+  x.style.cssText = 'float:right;padding:2px 8px;font-size:12px';
+  x.addEventListener('click', () => setPanel(false));
+  panel.querySelector('h1').prepend(x);
+}
+if (window.innerWidth <= 720) setPanel(false);
+
+
+/* ───────────── Waktu: pagi / siang / sore / malam ───────────── */
+const TIMES = [
+  { label: '🌅 Pagi', name: 'Pagi',
+    top: '#3f7cc0', mid: '#86b6e0', hor: '#ffcf9f', fog: '#d9d3cf', fogD: 0.0005,
+    hemiSky: '#bcd6f5', hemiGnd: '#5a6070', hemiI: 1.3, sun: '#ffe2b8', sunI: 2.4,
+    ldir: [0.6, 0.4, 0.55], dir: [0.5, 0.2, -0.85], disc: [5, 3.6, 2], discS: 75,
+    star: 0, win: 0.08, bld: '#66748f', water: '#2b6a90', glow: 0.25, bloomS: 0.45, bloomT: 0.85, expo: 1.0 },
+  { label: '☀️ Siang', name: 'Siang',
+    top: '#1f6fd0', mid: '#5aa5ee', hor: '#cfe6fb', fog: '#c3dbf0', fogD: 0.0004,
+    hemiSky: '#cfe6ff', hemiGnd: '#6d7684', hemiI: 1.6, sun: '#fff6e8', sunI: 3.2,
+    ldir: [0.2, 0.9, 0.4], dir: [0.25, 0.92, -0.3], disc: [6, 5.6, 4.6], discS: 80,
+    star: 0, win: 0, bld: '#7a88a5', water: '#1d6396', glow: 0.12, bloomS: 0.35, bloomT: 0.9, expo: 0.95 },
+  { label: '🌇 Sore', name: 'Sore',
+    top: '#2a2f6e', mid: '#a34a6a', hor: '#ff9040', fog: '#b8758a', fogD: 0.0006,
+    hemiSky: '#ffb07a', hemiGnd: '#3a2f4a', hemiI: 1.0, sun: '#ff9a55', sunI: 2.6,
+    ldir: [-0.6, 0.3, 0.6], dir: [-0.7, 0.16, -0.7], disc: [6, 2.3, 0.7], discS: 95,
+    star: 0.25, win: 0.6, bld: '#3d3452', water: '#3a3d6a', glow: 0.6, bloomS: 0.65, bloomT: 0.45, expo: 1.0 },
+  { label: '🌙 Malam', name: 'Malam',
+    top: '#03050f', mid: '#141a47', hor: '#5b3160', fog: '#1a1640', fogD: 0.00055,
+    hemiSky: '#6f86c8', hemiGnd: '#0b0b1a', hemiI: 0.7, sun: '#9db5ff', sunI: 1.1,
+    ldir: [-0.45, 0.75, 0.55], dir: [-0.5, 0.4, -0.75], disc: [1.6, 1.7, 2.0], discS: 45,
+    star: 1, win: 1, bld: '#141a34', water: '#08121f', glow: 1, bloomS: 0.85, bloomT: 0.18, expo: 1.0 },
+];
+const COLOR_KEYS = ['top', 'mid', 'hor', 'fog', 'hemiSky', 'hemiGnd', 'sun', 'bld', 'water'];
+const NUM_KEYS = ['fogD', 'hemiI', 'sunI', 'discS', 'star', 'win', 'glow', 'bloomS', 'bloomT', 'expo'];
+function mkLook(o) {
+  const t = {};
+  COLOR_KEYS.forEach((k) => { t[k] = new THREE.Color(o[k]); });
+  t.disc = new THREE.Color(o.disc[0], o.disc[1], o.disc[2]);
+  t.dir = new THREE.Vector3(...o.dir).normalize();
+  t.ldir = new THREE.Vector3(...o.ldir).normalize();
+  NUM_KEYS.forEach((k) => { t[k] = o[k]; });
+  return t;
+}
+const looks = TIMES.map(mkLook);
+let timeIdx = 3;
+const look = mkLook(TIMES[timeIdx]);
+function stepLook(k) {
+  const tg = looks[timeIdx];
+  COLOR_KEYS.forEach((c) => look[c].lerp(tg[c], k));
+  look.disc.lerp(tg.disc, k);
+  look.dir.lerp(tg.dir, k).normalize();
+  look.ldir.lerp(tg.ldir, k).normalize();
+  NUM_KEYS.forEach((n) => { look[n] += (tg[n] - look[n]) * k; });
+}
+function applyLook() {
+  const u = sky.material.uniforms;
+  u.top.value.copy(look.top); u.mid.value.copy(look.mid); u.hor.value.copy(look.hor);
+  scene.fog.color.copy(look.fog); scene.fog.density = look.fogD;
+  hemi.color.copy(look.hemiSky); hemi.groundColor.copy(look.hemiGnd); hemi.intensity = look.hemiI;
+  moon.color.copy(look.sun); moon.intensity = look.sunI; moon.position.copy(look.ldir).multiplyScalar(500);
+  sunDisc.material.color.copy(look.disc); sunDisc.scale.setScalar(look.discS);
+  starsObj.material.opacity = look.star; starsObj.visible = look.star > 0.01;
+  bldMat.emissiveIntensity = look.win * 0.55;
+  lobbyGlass.emissiveIntensity = look.win * 0.95;
+  signMat.color.setScalar(0.35 + look.win * 1.7);
+  water.material.color.copy(look.water);
+  const wu = waterReal.material.uniforms;
+  wu.waterColor.value.copy(look.water).multiplyScalar(0.55);
+  wu.sunColor.value.copy(look.sun);
+  wu.sunDirection.value.copy(look.dir);
+  bloom.strength = look.bloomS; bloom.threshold = look.bloomT;
+  renderer.toneMappingExposure = look.expo;
+}
+const timesEl = $('times');
+TIMES.forEach((t, i) => {
+  const b = document.createElement('button');
+  const [em, ...rest] = t.label.split(' ');
+  b.className = 'tile';
+  b.innerHTML = `<span class="e">${em}</span><span>${rest.join(' ')}</span>`;
+  b.title = t.name;
+  b.addEventListener('click', () => setTime(i));
+  timesEl.appendChild(b);
+});
+function setTime(i) {
+  timeIdx = (i + TIMES.length) % TIMES.length;
+  [...timesEl.children].forEach((b, j) => b.classList.toggle('active', j === timeIdx));
+  $('timeName').textContent = TIMES[timeIdx].name;
+}
+setTime(timeIdx);
+let timeAuto = false, timeTimer = 0;
+$('autoTime').addEventListener('change', (e) => { timeAuto = e.target.checked; timeTimer = 0; });
+applyLook();
+
+window.addEventListener('keydown', (e) => {
+  if (e.target instanceof HTMLInputElement && e.target.type !== 'checkbox' && e.target.type !== 'range') return;
+  const idx = KEYS.indexOf(e.key);
+  if (idx >= 0) setMode(idx);
+  else if (e.key === '[') setMode(state.mode - 1);
+  else if (e.key === ']') setMode(state.mode + 1);
+  else if (e.key === 't' || e.key === 'T') setTime(timeIdx + 1);
+  else if (e.key === ' ') { e.preventDefault(); setPlaying(!state.playing); }
+});
+
+// Suara sambutan opsional (dibuat dengan ElevenLabs): taruh file di assets/welcome.mp3
+// Kontrol "Suara sambutan" hanya muncul bila file-nya ada.
+{
+  const au = new Audio('assets/welcome.mp3');
+  au.volume = 0.9;
+  au.addEventListener('canplaythrough', () => { $('audioRow').hidden = false; }, { once: true });
+  $('chkAudio').addEventListener('change', (e) => {
+    if (e.target.checked) { au.currentTime = 0; au.play().catch(() => {}); }
+    else au.pause();
+  });
+  au.addEventListener('ended', () => { $('chkAudio').checked = false; });
+}
+
+
+/* ───────────── Musik (YouTube embed resmi) ───────────── */
+const MUSIC_ID = 'N3jCIKXM1Fs';
+{
+  let yt = null, ready = false;
+  const btn = $('btnMusic'), note = $('musicNote'), st = $('musicState');
+  const ytLink = `<a href="https://www.youtube.com/watch?v=${MUSIC_ID}" target="_blank" rel="noopener">Buka di YouTube</a>`;
+  const setNote = (html) => { note.innerHTML = html; };
+  btn.disabled = true;
+  if (location.protocol === 'file:') {
+    setNote('Musik YouTube tidak bisa diputar dari file lokal (<code>file://</code>). Buka lewat GitHub Pages atau server lokal (<code>python3 -m http.server</code>). ' + ytLink);
+    $('musicBox').hidden = true;
+  } else {
+    window.onYouTubeIframeAPIReady = () => {
+      yt = new YT.Player('ytplayer', {
+        videoId: MUSIC_ID, width: '100%', height: '100%',
+        playerVars: { playsinline: 1, rel: 0, modestbranding: 1, loop: 1, playlist: MUSIC_ID, origin: location.origin },
+        events: {
+          onReady: () => { ready = true; btn.disabled = false; yt.setVolume(+$('vol').value); },
+          onStateChange: (e) => {
+            const playing = e.data === 1;
+            btn.innerHTML = playing ? '<span class="ic">⏸️</span><span>Jeda musik</span>' : '<span class="ic">🎵</span><span>Putar musik</span>';
+            st.textContent = playing ? '🎶 memutar' : e.data === 2 ? 'jeda' : '';
+          },
+          onError: () => setNote('Video tidak bisa diputar di sini (pemilik membatasi embed atau video tidak tersedia). ' + ytLink),
+        },
+      });
+    };
+    const sc = document.createElement('script');
+    sc.src = 'https://www.youtube.com/iframe_api';
+    sc.onerror = () => { setNote('Gagal memuat pemutar YouTube (cek koneksi internet). ' + ytLink); $('musicBox').hidden = true; };
+    document.head.appendChild(sc);
+  }
+  btn.addEventListener('click', () => {
+    if (!ready) return;
+    yt.getPlayerState() === 1 ? yt.pauseVideo() : yt.playVideo();
+  });
+  const vol = $('vol');
+  const showVol = () => { $('outVol').textContent = `${vol.value}%`; };
+  vol.addEventListener('input', () => { showVol(); if (ready) yt.setVolume(+vol.value); });
+  showVol();
+}
+
+/* ───────────── Loop animasi ───────────── */
+let lastT = performance.now();
+let lampT = 0, autoTimer = 0, wheelAngle = 0;
+const tmp = new THREE.Color(), c2 = new THREE.Color(), mean = new THREE.Color();
+const hsl = { h: 0, s: 1, l: 0.5 };
+const cabPos = new THREE.Vector3();
+let firstFrame = true;
+
+function frame() {
+  const now = performance.now();
+  const dt = Math.min((now - lastT) / 1000, 0.05);
+  lastT = now;
+
+  if (state.playing) wheelAngle += state.dir * state.rpm * (TAU / 60) * dt;
+  wheel.rotation.z = wheelAngle;
+
+  lampT += dt * state.tempo;
+  if (state.auto) {
+    autoTimer += dt;
+    if (autoTimer > 8) { autoTimer = 0; setMode(state.mode + 1); }
+  }
+
+  // warna dasar & pelengkap
+  const base = state.lightColor;
+  base.getHSL(hsl, THREE.SRGBColorSpace);
+  c2.setHSL(frac(hsl.h + 0.5), Math.max(hsl.s, 0.8), 0.5, THREE.SRGBColorSpace);
+  const fn = MODES[state.mode][1];
+  const b = state.bright;
+
+  // lampu
+  const arr = lampMesh.instanceColor.array;
+  let sr = 0, sg = 0, sb = 0;
+  for (let i = 0; i < NL; i++) {
+    const L = lamps[i];
+    fn(L.th, L.r, L.rnd, L.k, lampT, base, c2, hsl.h, tmp);
+    tmp.multiplyScalar(b);
+    const o = i * 3;
+    arr[o] = tmp.r; arr[o + 1] = tmp.g; arr[o + 2] = tmp.b;
+    sr += tmp.r; sg += tmp.g; sb += tmp.b;
+  }
+  lampMesh.instanceColor.needsUpdate = true;
+  mean.setRGB(sr / NL, sg / NL, sb / NL);
+
+  // kabin: posisi berputar, orientasi tetap tegak; jendela ikut warna lampu
+  const garr = cabinGlow.instanceColor.array;
+  for (let i = 0; i < N_CABIN; i++) {
+    const a = wheelAngle + (i / N_CABIN) * TAU;
+    cabPos.set(Math.cos(a) * (R + 7.2), H + Math.sin(a) * (R + 7.2), 0);
+    _m.compose(cabPos, noRot, CAB_SCALE);
+    cabinGlass.setMatrixAt(i, _m);
+    _m.compose(cabPos, noRot, CAB_GLOW_SCALE);
+    cabinGlow.setMatrixAt(i, _m);
+    fn(i / N_CABIN, 1, (i * 0.618) % 1, i, lampT, base, c2, hsl.h, tmp);
+    tmp.multiplyScalar(b * 0.55).lerp(cabinTint, 0.15);
+    const o = i * 3;
+    garr[o] = tmp.r; garr[o + 1] = tmp.g; garr[o + 2] = tmp.b;
+  }
+  cabinGlass.instanceMatrix.needsUpdate = true;
+  cabinGlow.instanceMatrix.needsUpdate = true;
+  cabinGlow.instanceColor.needsUpdate = true;
+
+  // cahaya sekitar mengikuti warna rata-rata lampu
+  const lit = Math.min(1.6, 0.6 + mean.r + mean.g + mean.b);
+  for (const pl of [glowFront, glowBack, glowGround]) pl.color.copy(mean).multiplyScalar(1 / Math.max(0.2, Math.max(mean.r, mean.g, mean.b)));
+  glowFront.intensity = 2200 * lit * 0.55 * look.glow;
+  glowBack.intensity = 1400 * lit * 0.55 * look.glow;
+  glowGround.intensity = 2600 * lit * 0.55 * look.glow;
+  platformRingMat.color.copy(base).multiplyScalar(1.6);
+
+  if (timeAuto) { timeTimer += dt; if (timeTimer > 10) { timeTimer = 0; setTime(timeIdx + 1); } }
+  stepLook(1 - Math.exp(-dt * 2.5));
+  applyLook();
+  sky.position.copy(camera.position);
+  sunDisc.position.copy(camera.position).addScaledVector(look.dir, 3000);
+  if (waterReal.visible) waterReal.material.uniforms.time.value += dt * 0.6;
+  lampPostMat.color.setRGB(1.0, 0.72, 0.4).multiplyScalar(0.25 + 2.8 * look.win);
+  updatePeople(dt);
+  renderer.shadowMap.needsUpdate = true;
+  controls.update();
+  composer.render();
+
+  if (firstFrame) { firstFrame = false; $('loading').classList.add('hide'); }
+}
+
+renderer.setAnimationLoop(frame);
+
+// hook untuk pengujian headless
+window.__ferris = { state, setMode, setTime, updatePeople, look, looks, stepLook, renderer, scene, camera, frame, controls, stop: () => renderer.setAnimationLoop(null) };

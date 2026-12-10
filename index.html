@@ -1,0 +1,99 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Bianglala 3D — Gaya Ain Dubai</title>
+<meta name="description" content="Bianglala 3D interaktif bergaya Ain Dubai: 12 mode lampu, atur kecepatan putar, ganti warna.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Ccircle cx='32' cy='30' r='24' fill='none' stroke='%2338bdf8' stroke-width='4'/%3E%3Cpath d='M32 30V6M32 30v24M8 30h48M15 13l34 34M49 13L15 47' stroke='%2338bdf8' stroke-width='2'/%3E%3Cpath d='M32 30L20 60M32 30l12 30' stroke='%23c9d2e0' stroke-width='3'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<canvas id="c"></canvas>
+<div id="loading">🎡 Memuat bianglala…</div>
+
+<button id="togglePanel" aria-label="Buka panel kontrol" aria-expanded="true">🎛️</button>
+
+<aside id="panel">
+  <h1>🎡 Bianglala <small>ayo main!</small></h1>
+
+  <section>
+    <h2><i>⏰</i> Waktu <span id="timeName"></span></h2>
+    <div class="times" id="times"></div>
+    <label class="switch"><span class="ic">🔁</span><span class="tx">Ganti waktu sendiri</span><input type="checkbox" id="autoTime"></label>
+  </section>
+
+  <section>
+    <h2><i>🎡</i> Putar bianglala</h2>
+    <div class="row">
+      <button id="btnPlay" class="big stop"><span class="ic">⏸️</span><span>Berhenti</span></button>
+      <button id="btnReverse" class="big"><span class="ic">🔄</span><span>Putar balik</span></button>
+    </div>
+    <div class="cap">Seberapa cepat? <output id="outSpeed"></output></div>
+    <div class="slider"><span class="end" title="Pelan">🐢</span><input type="range" id="speed" min="0" max="6" step="0.05" value="0.6" aria-label="Kecepatan putar"><span class="end" title="Cepat">🐇</span></div>
+    <div class="chips" id="speedChips">
+      <button data-speed="0.1">🐢 Pelan</button>
+      <button data-speed="0.6">🚶 Sedang</button>
+      <button data-speed="2">🐇 Cepat</button>
+      <button data-speed="5">🚀 Ngebut</button>
+    </div>
+  </section>
+
+  <section>
+    <h2><i>💡</i> Lampu <span id="modeName"></span></h2>
+    <div id="modes" class="modes"></div>
+    <div class="cap">Kedipnya</div>
+    <div class="slider"><span class="end" title="Pelan">🐢</span><input type="range" id="tempo" min="0.2" max="4" step="0.05" value="1" aria-label="Kecepatan kedip"><span class="end" title="Cepat">🐇</span></div>
+    <div class="cap">Terangnya</div>
+    <div class="slider"><span class="end" title="Redup">🔅</span><input type="range" id="bright" min="0.3" max="4" step="0.05" value="2" aria-label="Kecerahan lampu"><span class="end" title="Terang">🔆</span></div>
+    <output id="outTempo" hidden></output><output id="outBright" hidden></output>
+    <label class="switch"><span class="ic">🔁</span><span class="tx">Ganti lampu sendiri</span><input type="checkbox" id="autoMode"></label>
+  </section>
+
+  <section>
+    <h2><i>🎨</i> Warna</h2>
+    <div class="colorrow">
+      <div class="cl"><span class="ic">💡</span> Lampu</div>
+      <div class="swatchline"><div class="swatches" id="swLight"></div><input type="color" id="colLight" value="#38bdf8" title="Pilih warna sendiri"></div>
+    </div>
+    <div class="colorrow">
+      <div class="cl"><span class="ic">🎡</span> Roda</div>
+      <div class="swatchline"><div class="swatches" id="swFrame"></div><input type="color" id="colFrame" value="#c9d2e0" title="Pilih warna sendiri"></div>
+    </div>
+    <div class="colorrow">
+      <div class="cl"><span class="ic">🚪</span> Kabin</div>
+      <div class="swatchline"><div class="swatches" id="swCabin"></div><input type="color" id="colCabin" value="#8fd3ff" title="Pilih warna sendiri"></div>
+    </div>
+    <p class="note">🌈 Pelangi, 🍭 Spiral, dan 🎨 Warna-warni punya warna sendiri.</p>
+  </section>
+
+  <section>
+    <h2><i>🎵</i> Musik <span id="musicState"></span></h2>
+    <div class="row"><button id="btnMusic" class="big go"><span class="ic">🎵</span><span>Putar musik</span></button></div>
+    <div class="slider"><span class="end" title="Pelan">🔈</span><input type="range" id="vol" min="0" max="100" step="1" value="60" aria-label="Volume"><span class="end" title="Keras">🔊</span></div>
+    <output id="outVol" hidden></output>
+    <div id="musicBox"><div id="ytplayer"></div></div>
+    <p class="note" id="musicNote">Diputar dari YouTube.</p>
+  </section>
+
+  <section>
+    <h2><i>👀</i> Pemandangan</h2>
+    <label class="switch"><span class="ic">✨</span><span class="tx">Cahaya berkilau</span><input type="checkbox" id="chkBloom" checked></label>
+    <label class="switch"><span class="ic">🌊</span><span class="tx">Air berkilau <small>(agak berat)</small></span><input type="checkbox" id="chkWater" checked></label>
+    <label class="switch"><span class="ic">🧍</span><span class="tx">Orang jalan-jalan</span><input type="checkbox" id="chkPeople" checked></label>
+    <label class="switch"><span class="ic">🎥</span><span class="tx">Kamera muter sendiri</span><input type="checkbox" id="chkOrbit"></label>
+    <label class="switch" id="audioRow" hidden><span class="ic">🔔</span><span class="tx">Suara sambutan</span><input type="checkbox" id="chkAudio"></label>
+  </section>
+
+  <p class="hint">👆 Geser layar = putar pandangan · 🔍 Cubit / scroll = zoom · ✌️ Dua jari = geser</p>
+  <details class="keys"><summary>⌨️ Tombol pintas</summary>
+    <p><kbd>1</kbd>–<kbd>9</kbd> <kbd>0</kbd> <kbd>-</kbd> <kbd>=</kbd> pilih lampu · <kbd>[</kbd> <kbd>]</kbd> lampu sebelum/sesudah · <kbd>T</kbd> ganti waktu · <kbd>Spasi</kbd> berhenti/jalan</p>
+  </details>
+</aside>
+
+<script>
+window.addEventListener('error',function(e){var l=document.getElementById('loading');if(l){l.classList.remove('hide');l.style.pointerEvents='auto';l.innerHTML='Gagal memuat bianglala.<br><small>'+(e.message||'error')+'<br>Pastikan browser mendukung WebGL.</small>';}});
+</script>
+<script src="app.js"></script>
+</body>
+</html>
