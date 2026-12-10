@@ -79,7 +79,7 @@
   <section>
     <h2><i>👀</i> Pemandangan</h2>
     <label class="switch"><span class="ic">✨</span><span class="tx">Cahaya berkilau</span><input type="checkbox" id="chkBloom"></label>
-    <label class="switch"><span class="ic">🌊</span><span class="tx">Air berkilau <small>(agak berat)</small></span><input type="checkbox" id="chkWater" checked></label>
+    <label class="switch"><span class="ic">🌊</span><span class="tx">Air berkilau <small>(agak berat)</small></span><input type="checkbox" id="chkWater"></label>
     <label class="switch"><span class="ic">🧍</span><span class="tx">Orang jalan-jalan</span><input type="checkbox" id="chkPeople" checked></label>
     <label class="switch"><span class="ic">🎥</span><span class="tx">Kamera muter sendiri</span><input type="checkbox" id="chkOrbit"></label>
     <label class="switch" id="audioRow" hidden><span class="ic">🔔</span><span class="tx">Suara sambutan</span><input type="checkbox" id="chkAudio"></label>
@@ -94,7 +94,7 @@
 <script>
 window.addEventListener('error',function(e){var l=document.getElementById('loading');if(l){l.classList.remove('hide');l.style.pointerEvents='auto';l.innerHTML='Gagal memuat bianglala.<br><small>'+(e.message||'error')+'<br>Pastikan browser mendukung WebGL.</small>';}});
 </script>
-<script src="app.js?v=5"></script>
+<script src="app.js?v=6"></script>
 <div id="musicToast" hidden>🔊 Ketuk layar untuk bunyikan musik</div>
 </body>
 </html>

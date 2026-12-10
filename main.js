@@ -31,7 +31,9 @@ const lightHex = { v: '#38bdf8' };
 /* ───────────── Renderer, kamera, composer ───────────── */
 const canvas = $('c');
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
-renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+const PR_MAX = Math.min(window.devicePixelRatio, 1.25);
+let prNow = PR_MAX;
+renderer.setPixelRatio(prNow);
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.toneMappingExposure = 1.0;
 renderer.shadowMap.enabled = true;
@@ -345,7 +347,7 @@ scene.add(hemi);
 const moon = new THREE.DirectionalLight(0x9db5ff, 1.1);
 moon.position.set(-250, 420, 320);
 moon.castShadow = true;
-moon.shadow.mapSize.set(2048, 2048);
+moon.shadow.mapSize.set(1024, 1024);
 Object.assign(moon.shadow.camera, { left: -300, right: 300, top: 300, bottom: -300, near: 50, far: 1400 });
 moon.shadow.bias = -0.0004;
 moon.shadow.normalBias = 0.8;
@@ -965,7 +967,7 @@ makeSwatches('swCabin', ['#8fd3ff', '#ffb3c7', '#ffe08a', '#b8f2c9', '#d4b8ff', 
 $('chkPeople').addEventListener('change', (e) => { pGroup.visible = e.target.checked; });
 function setWaterReflection(on) { waterReal.visible = on; water.visible = !on; }
 $('chkWater').addEventListener('change', (e) => setWaterReflection(e.target.checked));
-if (window.innerWidth <= 720) { $('chkWater').checked = false; setWaterReflection(false); }
+$('chkWater').checked = false; setWaterReflection(false); // default mati (berat)
 $('chkBloom').addEventListener('change', (e) => { bloom.enabled = e.target.checked; });
 $('chkOrbit').addEventListener('change', (e) => { controls.autoRotate = e.target.checked; });
 
@@ -1157,7 +1159,7 @@ let lampT = 0, autoTimer = 0, wheelAngle = 0;
 const tmp = new THREE.Color(), c2 = new THREE.Color(), mean = new THREE.Color();
 const hsl = { h: 0, s: 1, l: 0.5 };
 const cabPos = new THREE.Vector3();
-let firstFrame = true;
+let firstFrame = true, frameNo = 0, fpsAcc = 0, fpsN = 0;
 
 function frame() {
   const now = performance.now();
@@ -1228,9 +1230,18 @@ function frame() {
   if (waterReal.visible) waterReal.material.uniforms.time.value += dt * 0.6;
   lampPostMat.color.setRGB(1.0, 0.72, 0.4).multiplyScalar(0.25 + 2.8 * look.win);
   updatePeople(dt);
-  renderer.shadowMap.needsUpdate = true;
+  if ((frameNo++ % 3) === 0) renderer.shadowMap.needsUpdate = true;
   controls.update();
   composer.render();
+
+  // resolusi adaptif: turunkan kalau FPS rendah, naikkan pelan kalau lega
+  fpsAcc += dt; fpsN++;
+  if (fpsN >= 40) {
+    const fps = fpsN / fpsAcc; fpsN = 0; fpsAcc = 0;
+    if (fps < 42 && prNow > 0.6) { prNow = Math.max(0.6, prNow - 0.15); renderer.setPixelRatio(prNow); resize(); }
+    else if (fps < 30 && prNow <= 0.6 && pGroup.visible) { pGroup.visible = false; $('chkPeople').checked = false; }
+    else if (fps > 57 && prNow < PR_MAX) { prNow = Math.min(PR_MAX, prNow + 0.1); renderer.setPixelRatio(prNow); resize(); }
+  }
 
   if (firstFrame) { firstFrame = false; $('loading').classList.add('hide'); }
 }
