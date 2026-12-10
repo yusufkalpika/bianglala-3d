@@ -58,6 +58,7 @@ const composer = new EffectComposer(renderer, rt);
 composer.addPass(new RenderPass(scene, camera));
 const bloom = new UnrealBloomPass(new THREE.Vector2(1, 1), 0.85, 0.55, 0.18);
 composer.addPass(bloom);
+bloom.enabled = false; // default mati; nyalakan lewat saklar "Cahaya berkilau"
 composer.addPass(new OutputPass());
 
 function resize() {
@@ -1098,7 +1099,8 @@ window.addEventListener('keydown', (e) => {
 /* ───────────── Musik (YouTube embed resmi) ───────────── */
 const MUSIC_ID = 'N3jCIKXM1Fs';
 {
-  let yt = null, ready = false, gestured = false, needUnmute = false;
+  let yt = null, ready = false, gestured = false, needUnmute = false, justUnmuted = false;
+  const toast = $('musicToast');
   const btn = $('btnMusic'), note = $('musicNote'), st = $('musicState');
   const ytLink = `<a href="https://www.youtube.com/watch?v=${MUSIC_ID}" target="_blank" rel="noopener">Buka di YouTube</a>`;
   const setNote = (html) => { note.innerHTML = html; };
@@ -1110,16 +1112,12 @@ const MUSIC_ID = 'N3jCIKXM1Fs';
     window.onYouTubeIframeAPIReady = () => {
       yt = new YT.Player('ytplayer', {
         videoId: MUSIC_ID, width: '100%', height: '100%',
-        playerVars: { playsinline: 1, rel: 0, modestbranding: 1, loop: 1, playlist: MUSIC_ID, origin: location.origin },
+        playerVars: { playsinline: 1, rel: 0, modestbranding: 1, loop: 1, playlist: MUSIC_ID, autoplay: 1, mute: 1, origin: location.origin },
         events: {
           onReady: () => {
-            ready = true; btn.disabled = false; yt.setVolume(+$('vol').value);
-            // Autoplay: coba berbunyi dulu; kalau diblokir browser, putar bisu lalu bunyikan di sentuhan pertama.
-            yt.playVideo();
-            setTimeout(() => {
-              const s = yt.getPlayerState();
-              if (s !== 1 && !gestured) { yt.mute(); yt.playVideo(); needUnmute = true; setNote('🔇 Musik jalan tanpa suara — ketuk layar sekali untuk membunyikan.'); }
-            }, 1200);
+            ready = true; btn.disabled = false;
+            yt.mute(); yt.setVolume(+$('vol').value); yt.playVideo(); needUnmute = true;
+            toast.hidden = false;
           },
           onStateChange: (e) => {
             const playing = e.data === 1;
@@ -1135,17 +1133,14 @@ const MUSIC_ID = 'N3jCIKXM1Fs';
     sc.onerror = () => { setNote('Gagal memuat pemutar YouTube (cek koneksi internet). ' + ytLink); $('musicBox').hidden = true; };
     document.head.appendChild(sc);
   }
-  const onFirstGesture = (e) => {
-    if (gestured) return;
-    gestured = true;
-    ['pointerdown', 'keydown', 'touchstart'].forEach((t) => window.removeEventListener(t, onFirstGesture, true));
-    if (!ready) { const iv = setInterval(() => { if (ready) { clearInterval(iv); yt.unMute(); yt.setVolume(+$('vol').value); yt.playVideo(); } }, 200); return; }
-    if (needUnmute) { yt.unMute(); yt.setVolume(+$('vol').value); setNote(''); needUnmute = false; }
-    if (yt.getPlayerState() !== 1 && !(e.target && e.target.closest && e.target.closest('#btnMusic'))) yt.playVideo();
+  const doUnmute = () => { yt.unMute(); yt.setVolume(+$('vol').value); yt.playVideo(); needUnmute = false; toast.hidden = true; justUnmuted = true; setTimeout(() => { justUnmuted = false; }, 400); };
+  const onFirstGesture = () => {
+    if (!ready) { const iv = setInterval(() => { if (ready) { clearInterval(iv); doUnmute(); } }, 200); gestured = true; return; }
+    if (needUnmute) doUnmute();
   };
-  ['pointerdown', 'keydown', 'touchstart'].forEach((t) => window.addEventListener(t, onFirstGesture, true));
+  ['pointerdown', 'keydown', 'touchstart', 'click'].forEach((t) => window.addEventListener(t, onFirstGesture, true));
   btn.addEventListener('click', () => {
-    if (!ready) return;
+    if (!ready || justUnmuted) return;
     yt.getPlayerState() === 1 ? yt.pauseVideo() : yt.playVideo();
   });
   const vol = $('vol');

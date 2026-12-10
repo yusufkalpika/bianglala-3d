@@ -145,3 +145,7 @@ kbd { background: rgba(255, 255, 255, .1); border: 1px solid var(--line); border
   #panel.closed { transform: translateY(120%); }
   #togglePanel { top: auto; bottom: 12px; left: 12px; }
 }
+
+#musicToast{position:fixed;left:50%;bottom:22px;transform:translateX(-50%);z-index:30;padding:10px 18px;border-radius:999px;background:rgba(20,26,52,.92);color:#fff;font:600 15px system-ui,sans-serif;box-shadow:0 4px 18px rgba(0,0,0,.45);border:1px solid rgba(255,255,255,.25);pointer-events:none;animation:mt 1.6s ease-in-out infinite}
+#musicToast[hidden]{display:none}
+@keyframes mt{50%{transform:translateX(-50%) scale(1.06)}}
