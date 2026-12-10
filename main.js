@@ -553,21 +553,25 @@ function buildingParts(type, w, d, h, oU, oV) {
 /* ───────────── Roda (5 model, dibangun ulang saat ganti) ───────────── */
 // R = jari-jari, H = tinggi poros. Skala 1 satuan = 1 m (tinggi total ≈ 2R + 27).
 const MODELS = [
-  { id: 'ain', icon: '🏜️', name: 'Ain Dubai', info: '250 m · Dubai · terbesar di dunia',
-    R: 125, SIDE: 4.2, N: 48, depth: 6, tube: 1.5, nt: 96, ns: 48, spokes: 'cross', legs: 'ain',
-    legSpread: 0.56, legDepth: 0.74, back: 1.2, cab: { s: [3.7, 3.2, 4.5], off: 7.2, z: 0 }, frame: '#c9d2e0', cabin: '#8fd3ff' },
-  { id: 'hr', icon: '🎰', name: 'High Roller', info: '167,6 m · Las Vegas · 28 kabin bola',
-    R: 80, SIDE: 3.0, N: 28, depth: 3.6, tube: 1.0, nt: 64, ns: 32, spokes: 'radial', legs: 'ain',
-    legSpread: 0.42, legDepth: 0.5, back: 0, noStruts: true, cab: { s: [4.7, 4.7, 4.7], off: 6.6, z: 0 }, frame: '#dfe3ea', cabin: '#cfe6ff' },
-  { id: 'tj', icon: '🌉', name: 'Tianjin Eye', info: '120 m · Tianjin · berdiri di atas jembatan',
-    R: 57, SIDE: 3.0, N: 48, depth: 4.2, tube: 1.0, nt: 72, ns: 48, spokes: 'radial', legs: 'aframe2', bridge: true,
-    legSpread: 0.42, cab: { s: [2.5, 2.5, 2.7], off: 4.6, z: 0 }, frame: '#e9eef6', cabin: '#bfe3ff' },
+  // Ain Dubai: 4 kaki (2 rangka-A di tiap ujung as, as ±40 m), 192 kabel (96 pasang), 48 kabin di luar rim
+  { id: 'ain', icon: '🏜️', name: 'Ain Dubai', info: '250 m · Dubai · 4 kaki, 192 kabel',
+    R: 125, SIDE: 4.2, N: 48, depth: 6, tube: 1.5, nt: 96, ns: 96, spokes: 'cross', legs: 'aframe2', legZ: 20,
+    legSpread: 0.45, cab: { s: [3.7, 3.2, 4.5], off: 7.2, z: 0 }, frame: '#c9d2e0', cabin: '#8fd3ff' },
+  // High Roller: rim = 1 tabung, 28 bola di LUAR rim (jarak ±2 m), 4 kaki miring ke dalam + 1 kaki penahan
+  { id: 'hr', icon: '🎰', name: 'High Roller', info: '167,6 m · Las Vegas · rim 1 tabung, 28 bola',
+    R: 80, SIDE: 0.8, N: 28, depth: 0, tube: 1.0, nt: 64, ns: 56, spokes: 'radial', legs: 'hr4', single: true, hubHalf: 1.2,
+    legZ: 11, legSpread: 0.2, cab: { s: [3.35, 3.35, 3.35], off: 6.4, z: 0 }, frame: '#dfe3ea', cabin: '#cfe6ff' },
+  // Tianjin Eye: di atas jembatan, roda melewati celah dek, penyangga tripod (3 cabang) menempel ke jembatan, 48 kapsul merah
+  { id: 'tj', icon: '🌉', name: 'Tianjin Eye', info: '120 m · Tianjin · di atas jembatan, 48 kapsul',
+    R: 55, SIDE: 3.0, N: 48, depth: 4.2, tube: 1.0, nt: 72, ns: 48, spokes: 'radial', legs: 'tripod', bridge: true, clear: 5,
+    legZ: 12, tri: [[0, 0], [-15, 9], [15, 9]], cab: { s: [2.5, 2.5, 2.7], off: 4.6, z: 0 }, frame: '#e9eef6', cabin: '#ff4b3e' },
   { id: 'nc', icon: '⭐', name: 'Star of Nanchang', info: '160 m · Nanchang · 60 kabin',
     R: 76, SIDE: 3.4, N: 60, depth: 5, tube: 1.1, nt: 80, ns: 40, spokes: 'cross', legs: 'aframe2',
     legSpread: 0.46, cab: { s: [2.6, 2.4, 3.0], off: 5.0, z: 0 }, frame: '#e8c76a', cabin: '#ffd9c2' },
-  { id: 'ms', icon: '🏙️', name: 'Melbourne Star', info: '120 m · Melbourne · 21 kabin kotak, jari-jari bintang',
-    R: 57, SIDE: 2.4, N: 21, depth: 2.4, tube: 1.3, nt: 42, ns: 21, spokes: 'cross', legs: 'ain',
-    legSpread: 0.78, legDepth: 0.3, back: 0, cab: { shape: 'box', s: [3.4, 3.0, 3.2], off: 5.6, z: 0 }, frame: '#b8c2d0', cabin: '#ffd27a' },
+  // Melbourne Star: roda kompresi, 7 jari-jari berbentuk berlian, 21 kabin tergantung di luar rim, as ditopang tripod di kedua sisi
+  { id: 'ms', icon: '🏙️', name: 'Melbourne Star', info: '120 m · Melbourne · 7 jari-jari berlian, 21 kabin',
+    R: 53, SIDE: 2.4, N: 21, depth: 2.6, tube: 1.3, nt: 42, ns: 7, spokes: 'star7', legs: 'tripod', clear: 7, noLobby: true,
+    legZ: 10, tri: [[0, 0], [18, 0], [-30, 33]], cab: { shape: 'box', s: [2.85, 1.85, 1.7], off: 5.8, z: 0 }, frame: '#f2f4f8', cabin: '#ffd27a' },
 ];
 let MODEL = MODELS[0];
 const noRot = new THREE.Quaternion();
@@ -599,10 +603,11 @@ function disposeTree(o) {
 function buildWheel(M) {
   if (wheel) { scene.remove(wheel, supportGroup, cabinGlass, cabinGlow); [wheel, supportGroup, cabinGlass, cabinGlow].forEach(disposeTree); }
   MODEL = M;
-  R = M.R; SIDE = M.SIDE; N_CABIN = M.N; H = R + 27; CAB_OFF = M.cab.off; CAB_Z = M.cab.z;
+  R = M.R; SIDE = M.SIDE; N_CABIN = M.N; H = R + (M.clear ?? 27); CAB_OFF = M.cab.off; CAB_Z = M.cab.z;
   const f = R / 125;
   const ri = R - M.depth;           // jari-jari rim dalam
   const hubR = Math.max(5, 9 * f);  // jari-jari hub
+  const hz = hubR * (M.hubHalf ?? 0.5);  // setengah panjang hub
 
   wheel = new THREE.Group();
   wheel.position.set(0, H, 0);
@@ -614,7 +619,8 @@ function buildWheel(M) {
     m.position.z = z;
     wheel.add(m);
   };
-  for (const z of [SIDE, -SIDE]) { addRing(R, M.tube, z); addRing(ri, M.tube * 0.6, z); }
+  if (M.single) addRing(R, M.tube, 0);
+  else for (const z of [SIDE, -SIDE]) { addRing(R, M.tube, z); addRing(ri, M.tube * 0.6, z); }
 
   // rangka truss
   const NT = M.nt;
@@ -629,20 +635,41 @@ function buildWheel(M) {
         place(struts, k++, pt(ri, a2, z), pt(R, a3, z), M.tube * 0.3);
       }
     }
-    if (!M.noStruts) wheel.add(struts);
+    if (!M.noStruts && !M.single) wheel.add(struts);
   }
 
   // jari-jari kabel
   const NS = M.ns;
-  const spokes = new THREE.InstancedMesh(cylGeo, frameMat, NS * 2);
   const spokeEnds = [];
-  {
+  if (M.spokes === 'star7') {
+    // roda kompresi: 7 jari-jari kaku berbentuk berlian (belah ketupat) + ikatan antar sisi
+    const spokes = new THREE.InstancedMesh(cylGeo, frameMat, NS * 10);
+    let k = 0;
+    const rm = (hubR + ri) * 0.5, wT = 0.085 * R, wZ = SIDE * 0.85;
+    for (let i = 0; i < NS; i++) {
+      const a = (i / NS) * TAU;
+      const tx = -Math.sin(a), ty = Math.cos(a);
+      const mid = (sg, z) => new THREE.Vector3(Math.cos(a) * rm + sg * tx * wT, Math.sin(a) * rm + sg * ty * wT, z);
+      for (const z of [SIDE, -SIDE]) {
+        const hub = pt(hubR, a, Math.sign(z) * hz * 0.8), rim = pt(ri, a, z);
+        for (const sg of [1, -1]) {
+          const m = mid(sg, z * 0.85);
+          place(spokes, k++, hub, m, 0.38);
+          place(spokes, k++, m, rim, 0.38);
+        }
+        spokeEnds.push([hub, rim, 0]);
+      }
+      for (const sg of [1, -1]) place(spokes, k++, mid(sg, SIDE * 0.85), mid(sg, -SIDE * 0.85), 0.3);
+    }
+    wheel.add(spokes);
+  } else {
+    const spokes = new THREE.InstancedMesh(cylGeo, frameMat, NS * 2);
     let k = 0;
     const off = M.spokes === 'cross' ? 0.38 * (48 / NS) : 0.1;
     for (let i = 0; i < NS; i++) {
       const a = (i / NS) * TAU;
       for (const sgn of [1, -1]) {
-        const hub = pt(hubR, a + sgn * off, sgn * hubR * 0.4);
+        const hub = pt(hubR, a + sgn * off, sgn * hz * 0.8);
         const rim = pt(ri, a, sgn * SIDE);
         place(spokes, k++, hub, rim, 0.22 * Math.max(0.7, f));
         spokeEnds.push([hub, rim, i]);
@@ -653,16 +680,16 @@ function buildWheel(M) {
 
   // hub
   {
-    const hubBody = new THREE.Mesh(new THREE.CylinderGeometry(hubR, hubR, hubR, 40).rotateX(Math.PI / 2), frameMat);
+    const hubBody = new THREE.Mesh(new THREE.CylinderGeometry(hubR, hubR, hz * 2, 40).rotateX(Math.PI / 2), frameMat);
     wheel.add(hubBody);
-    for (const z of [hubR * 0.53, -hubR * 0.53]) {
+    for (const z of [hz * 1.06, -hz * 1.06]) {
       const fl = new THREE.Mesh(new THREE.CylinderGeometry(hubR * 1.39, hubR * 1.39, 1.6, 40).rotateX(Math.PI / 2), frameMat);
       fl.position.z = z;
       wheel.add(fl);
     }
     const cap = new THREE.Mesh(new THREE.SphereGeometry(hubR * 0.78, 28, 16), frameMat);
     cap.scale.z = 0.6;
-    cap.position.z = hubR * 0.67;
+    cap.position.z = hz * 1.34;
     wheel.add(cap);
   }
 
@@ -686,35 +713,54 @@ function buildWheel(M) {
   };
   const by = M.bridge ? 10.5 : 3;
   const foot = (x, z, w) => { const b = new THREE.Mesh(new THREE.BoxGeometry(w, 6, w), baseMat); b.position.set(x, by, z); supportGroup.add(b); };
-  if (M.legs === 'ain') {
-    // satu sisi: as ke belakang, dua kaki melebar + penahan belakang
-    const ax = Math.max(18, 26 * f), ho = 6 * f, tw = 6 * f;
-    addBeam(new THREE.Vector3(0, H, -hubR * 0.67), new THREE.Vector3(0, H, -ax), 5 * f, 5 * f);
-    const topL = new THREE.Vector3(-tw, H - ho, -ax + 2), topR = new THREE.Vector3(tw, H - ho, -ax + 2);
-    const bz = -ax - M.legDepth * R * 0.6, bx = M.legSpread * R;
-    const baseL = new THREE.Vector3(-bx, 3, bz), baseR = new THREE.Vector3(bx, 3, bz);
-    addBeam(baseL, topL, 5.2 * f, 8 * f);
-    addBeam(baseR, topR, 5.2 * f, 8 * f);
-    for (const fr of [0.28, 0.55, 0.8]) addBeam(baseL.clone().lerp(topL, fr), baseR.clone().lerp(topR, fr), 1.5 * f, 1.5 * f);
-    if (M.back) { addBeam(new THREE.Vector3(0, 3, -ax - M.back * R), new THREE.Vector3(0, H - 8 * f, -ax), 4 * f, 7 * f); foot(0, -ax - M.back * R, 22 * f); }
-    foot(-bx, bz, 26 * f); foot(bx, bz, 26 * f);
+  const V = (x, y, z) => new THREE.Vector3(x, y, z);
+  if (M.legs === 'hr4') {
+    // High Roller: 4 kaki tabung miring ke dalam (alas lebih sempit dari as) + 1 kaki penahan melintang
+    const zt = M.legZ, zb = zt * 0.55, fx = M.legSpread * R, tx = 3 * f + 2;
+    addBeam(V(0, H, -zt - 2), V(0, H, zt + 2), 3.6 * f, 3.6 * f);
+    for (const sz of [1, -1]) for (const sx of [1, -1]) {
+      addBeam(V(sx * fx, by, sz * zb), V(sx * tx, H, sz * zt), 2.6 * f, 3.6 * f);
+      foot(sx * fx, sz * zb, 9);
+    }
+    for (const sz of [1, -1]) addBeam(V(-fx, by + 6, sz * zb), V(fx, by + 6, sz * zb), 1.0, 1.0);
+    // kaki penahan: dari puncak kaki ke seberang jalan (satu sisi saja)
+    const bf = R * 0.95;
+    addBeam(V(bf, by, -zt), V(tx, H - 4, -zt), 2.2 * f, 3.0 * f);
+    foot(bf, -zt, 10);
+  } else if (M.legs === 'tripod') {
+    // tripod di kedua ujung as: satu kolom tegak + dua kolom penahan
+    const zs = M.legZ;
+    addBeam(V(0, H, -zs - 2), V(0, H, zs + 2), 3.2 * f + 0.6, 3.2 * f + 0.6);
+    for (const sz of [1, -1]) {
+      for (const [dx, dz] of M.tri) {
+        addBeam(V(dx, by, sz * (zs + dz)), V(0, H, sz * zs), 1.9 * f + 0.7, 3.0 * f + 1.0);
+        foot(dx, sz * (zs + dz), 7);
+      }
+      const cap = new THREE.Mesh(new THREE.SphereGeometry(3.8 * f + 1, 16, 12), frameMat); cap.position.set(0, H, sz * zs); supportGroup.add(cap);
+    }
   } else {
-    // dua sisi: rangka-A di kiri & kanan roda + as menembus
-    const zs = SIDE + 4.2 * Math.max(0.8, f), sp = M.legSpread * R;
-    addBeam(new THREE.Vector3(0, H, -zs - 1.5), new THREE.Vector3(0, H, zs + 1.5), 3.6 * f, 3.6 * f);
+    // dua rangka-A di kiri & kanan roda + as menembus
+    const zs = M.legZ ?? (SIDE + 4.2 * Math.max(0.8, f)), sp = M.legSpread * R;
+    addBeam(V(0, H, -zs - 1.5), V(0, H, zs + 1.5), 3.6 * f, 3.6 * f);
     for (const z of [zs, -zs]) {
-      addBeam(new THREE.Vector3(-sp, by, z), new THREE.Vector3(0, H, z), 3.2 * f, 4.8 * f);
-      addBeam(new THREE.Vector3(sp, by, z), new THREE.Vector3(0, H, z), 3.2 * f, 4.8 * f);
-      addBeam(new THREE.Vector3(-sp * 0.55, H * 0.45, z), new THREE.Vector3(sp * 0.55, H * 0.45, z), 1.2 * f, 1.2 * f);
+      addBeam(V(-sp, by, z), V(0, H, z), 3.2 * f, 4.8 * f);
+      addBeam(V(sp, by, z), V(0, H, z), 3.2 * f, 4.8 * f);
+      addBeam(V(-sp * 0.55, H * 0.45, z), V(sp * 0.55, H * 0.45, z), 1.2 * f, 1.2 * f);
       foot(-sp, z, 14 * f); foot(sp, z, 14 * f);
     }
-    for (const sx of [-sp, sp]) addBeam(new THREE.Vector3(sx, by, zs), new THREE.Vector3(sx, by, -zs), 1.4 * f, 1.4 * f);
-    if (M.bridge) {
-      const deckMat = new THREE.MeshStandardMaterial({ color: 0x8e98aa, metalness: 0.35, roughness: 0.55 });
-      const deck = new THREE.Mesh(new THREE.BoxGeometry(440, 5, 36), deckMat); deck.position.set(0, 8, 0); supportGroup.add(deck);
-      for (const sz of [-17.5, 17.5]) { const rail = new THREE.Mesh(new THREE.BoxGeometry(440, 1.6, 0.6), frameMat); rail.position.set(0, 11.3, sz); supportGroup.add(rail); }
-      for (const px of [-190, -120, -60, 60, 120, 190]) { const pier = new THREE.Mesh(new THREE.BoxGeometry(8, 8, 30), baseMat); pier.position.set(px, 4, 0); supportGroup.add(pier); }
+    for (const sx of [-sp, sp]) addBeam(V(sx, by, zs), V(sx, by, -zs), 1.4 * f, 1.4 * f);
+  }
+  if (M.bridge) {
+    // jembatan membentang tegak lurus bidang roda; ada celah di tengah tempat roda lewat + peron pejalan kaki di bawah
+    const deckMat = new THREE.MeshStandardMaterial({ color: 0x8e98aa, metalness: 0.35, roughness: 0.55 });
+    const LEN = 440, gap = 8, half = LEN / 2 - gap, DW = 44;
+    for (const sg of [1, -1]) {
+      const zc = sg * (gap + half / 2);
+      const deck = new THREE.Mesh(new THREE.BoxGeometry(DW, 5, half), deckMat); deck.position.set(0, 8, zc); supportGroup.add(deck);
+      for (const sx of [-1, 1]) { const rail = new THREE.Mesh(new THREE.BoxGeometry(0.6, 1.6, half), frameMat); rail.position.set(sx * (DW / 2 - 0.5), 11.3, zc); supportGroup.add(rail); }
     }
+    const plat = new THREE.Mesh(new THREE.BoxGeometry(DW - 6, 1.2, gap * 2 + 6), deckMat); plat.position.set(0, 0.6, 0); supportGroup.add(plat);
+    for (const pz of [-190, -120, -60, 60, 120, 190]) { const pier = new THREE.Mesh(new THREE.BoxGeometry(30, 8, 8), baseMat); pier.position.set(0, 4, pz); supportGroup.add(pier); }
   }
 
   // kabin
@@ -743,7 +789,7 @@ function buildWheel(M) {
   for (const side of [1, -1]) {
     for (let i = 0; i < nRim; i++) { const a = (i / nRim) * TAU; addLamp(Math.cos(a) * (R + 2.2 * ls), Math.sin(a) * (R + 2.2 * ls), side * SIDE, i, ls); }
     for (let i = 0; i < nIn; i++) { const a = (i / nIn) * TAU; addLamp(Math.cos(a) * (ri - 1.6), Math.sin(a) * (ri - 1.6), side * SIDE, i, 0.8 * ls); }
-    for (let i = 0; i < 24; i++) { const a = (i / 24) * TAU; addLamp(Math.cos(a) * (hubR * 1.16), Math.sin(a) * (hubR * 1.16), side * hubR * 0.65, i, 0.8 * ls); }
+    for (let i = 0; i < 24; i++) { const a = (i / 24) * TAU; addLamp(Math.cos(a) * (hubR * 1.16), Math.sin(a) * (hubR * 1.16), side * hz * 1.3, i, 0.8 * ls); }
   }
   {
     let k = 0;
@@ -774,7 +820,7 @@ function buildWheel(M) {
   supportGroup.traverse((o) => { if (o.isMesh) o.castShadow = true; });
   cabinGlow.castShadow = true;
   glowFront.position.y = H; glowBack.position.y = H;
-  if (lobbyGroup) lobbyGroup.visible = !M.bridge;
+  if (lobbyGroup) lobbyGroup.visible = !M.bridge && !M.noLobby;
 }
 buildWheel(MODELS[0]);
 
