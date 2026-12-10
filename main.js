@@ -861,7 +861,122 @@ lampMesh.castShadow = false;
 supportGroup.traverse((o) => { if (o.isMesh) o.castShadow = true; });
 cabinGlow.castShadow = true;
 
-/* ───────────── 12 mode lampu ───────────── */
+/* ───────────── Bantuan untuk mode baru ───────────── */
+const _c3 = new THREE.Color();
+const H1 = (n) => frac(Math.sin(n * 127.1 + 311.7) * 43758.5453);
+// lampu pelek untuk mode karakter: warna tema + kejaran pelan
+const themed = (r0, g0, b0, sp) => (th, r, rnd, k, t, c, c2, hue, out) => {
+  const q = 0.5 + 0.5 * Math.sin(TAU * (th * 6 - t * sp));
+  out.setRGB(r0, g0, b0).multiplyScalar(0.2 + 0.8 * q * q);
+};
+const tri = (u, v, ax, ay, bx, by, cx, cy) => {
+  const d1 = (u - bx) * (ay - by) - (ax - bx) * (v - by);
+  const d2 = (u - cx) * (by - cy) - (bx - cx) * (v - cy);
+  const d3 = (u - ax) * (cy - ay) - (cx - ax) * (v - ay);
+  return !((d1 < 0 || d2 < 0 || d3 < 0) && (d1 > 0 || d2 > 0 || d3 > 0));
+};
+const ell = (u, v, cx, cy, rx, ry) => ((u - cx) / rx) ** 2 + ((v - cy) / ry) ** 2 < 1;
+
+function spriteSmile(u, v, t, o) {
+  o.setRGB(0.02, 0.03, 0.07);
+  const d = Math.hypot(u, v);
+  if (d >= 0.92) return;
+  o.setRGB(1.5, 1.15, 0.1);
+  if (d > 0.82) o.setRGB(1.3, 0.7, 0.05);
+  const blink = frac(t / 3.2) < 0.06;
+  for (const sx of [-0.33, 0.33]) {
+    if (blink ? (Math.abs(u - sx) < 0.14 && Math.abs(v - 0.28) < 0.025) : ell(u, v, sx, 0.28, 0.1, 0.17)) o.setRGB(0.05, 0.03, 0.02);
+    if (Math.hypot(u - sx * 1.65, v + 0.1) < 0.1) o.setRGB(1.7, 0.5, 0.4);
+  }
+  const md = Math.hypot(u, v - 0.05);
+  if (v < -0.12 && md > 0.42 && md < 0.58) o.setRGB(0.3, 0.05, 0.02);
+}
+function spriteHeart(u, v, t, o) {
+  o.setRGB(0.04, 0.02, 0.06);
+  const a = Math.sin(t * TAU * 1.1), b = Math.sin(t * TAU * 1.1 - 0.9);
+  const s = 1 + 0.14 * Math.pow(Math.max(0, a), 6) + 0.08 * Math.pow(Math.max(0, b), 6);
+  const x = u * 1.25 / s, y = (v * 1.2 + 0.2) / s;
+  if ((x * x + y * y - 1) ** 3 - x * x * y * y * y < 0) {
+    o.setRGB(1.7, 0.08, 0.2);
+    if (Math.hypot(u + 0.38, v - 0.3) < 0.15) o.setRGB(1.9, 1.0, 1.0);
+  }
+}
+function spriteCat(u, v, t, o) {
+  o.setRGB(0.02, 0.03, 0.07);
+  for (const sx of [-1, 1]) {
+    const ux = u * sx;
+    if (tri(ux, v, 0.2, 0.3, 0.8, 0.3, 0.62, 0.92)) o.setRGB(1.5, 0.65, 0.08);
+    if (tri(ux, v, 0.34, 0.36, 0.64, 0.36, 0.58, 0.72)) o.setRGB(1.7, 0.5, 0.6);
+  }
+  if (ell(u, v, 0, -0.08, 0.78, 0.62)) {
+    o.setRGB(1.5, 0.65, 0.08);
+    if (v > 0.36 && v < 0.55 && (Math.abs(u) < 0.04 || Math.abs(Math.abs(u) - 0.17) < 0.035)) o.setRGB(0.9, 0.3, 0.03);
+    const blink = frac(t / 2.6) < 0.07;
+    for (const sx of [-0.33, 0.33]) {
+      if (ell(u, v, sx, 0.12, 0.12, blink ? 0.02 : 0.16)) { o.setRGB(0.2, 1.5, 0.3); if (!blink && Math.abs(u - sx) < 0.025) o.setRGB(0.02, 0.03, 0.02); }
+    }
+    if (tri(u, v, -0.08, -0.04, 0.08, -0.04, 0, -0.14)) o.setRGB(1.8, 0.5, 0.6);
+    for (const sx of [-1, 1]) { const md = Math.hypot(u - sx * 0.1, v + 0.2); if (v < -0.2 && md > 0.07 && md < 0.11) o.setRGB(0.3, 0.06, 0.02); }
+  }
+  for (const sx of [-1, 1]) {
+    const ux = u * sx;
+    if (ux > 0.4 && ux < 0.96) for (const sl of [-0.12, 0, 0.12]) if (Math.abs(v - (-0.12 + sl * (ux - 0.4))) < 0.022) o.setRGB(1.3, 1.3, 1.3);
+  }
+}
+function spriteRobot(u, v, t, o) {
+  o.setRGB(0.02, 0.03, 0.07);
+  if (Math.abs(u) < 0.55 && Math.abs(v - 0.0) < 0.5) {
+    o.setRGB(0.55, 0.7, 1.0);
+    if (Math.abs(u) < 0.47 && Math.abs(v) < 0.42) o.setRGB(0.25, 0.32, 0.5);
+    const blink = frac(t / 2.8) < 0.07;
+    for (const sx of [-0.25, 0.25]) if (Math.abs(u - sx) < 0.11 && Math.abs(v - 0.15) < (blink ? 0.02 : 0.11)) o.setRGB(0.2, 1.7, 1.9);
+    if (Math.abs(u) < 0.3 && Math.abs(v + 0.25) < 0.07) o.setRGB((Math.floor((u + 0.3) * 8 + t * 4) & 1) ? 0.2 : 1.3, 1.4, 0.3);
+  }
+  if (Math.abs(Math.abs(u) - 0.62) < 0.07 && Math.abs(v) < 0.15) o.setRGB(0.55, 0.7, 1.0);
+  if (Math.abs(u) < 0.03 && v > 0.5 && v < 0.75) o.setRGB(0.7, 0.7, 0.8);
+  if (Math.hypot(u, v - 0.82) < 0.1) o.setRGB(Math.sin(t * 6) > 0 ? 1.9 : 0.3, 0.1, 0.1);
+  if (Math.abs(u) < 0.2 && v < -0.5 && v > -0.62) o.setRGB(0.55, 0.7, 1.0);
+}
+function fishAt(u, v, cx, cy, sc, dir, body, fin) {
+  const lu = (u - cx) * dir / sc, lv = (v - cy) / sc;
+  if (lu > 0.1 && lu < 0.18 && ell(lu, lv, 0, 0, 0.42, 0.22) && false) return null;
+  if (Math.hypot(lu - 0.24, lv - 0.06) < 0.045) return [1.8, 1.8, 1.8];
+  if (ell(lu, lv, 0, 0, 0.42, 0.22)) return Math.abs(lu + 0.05) < 0.04 ? [1.6, 1.6, 1.6] : body;
+  if (lu < -0.35 && lu > -0.75 && Math.abs(lv) < (-lu - 0.3) * 0.55) return fin;
+  if (tri(lu, lv, -0.1, 0.18, 0.15, 0.18, 0.0, 0.4)) return fin;
+  return null;
+}
+function spriteFish(u, v, t, o) {
+  o.setRGB(0.0, 0.05 + 0.04 * (v + 1), 0.25);
+  for (let i = 0; i < 5; i++) {
+    const bx = -0.7 + i * 0.35 + 0.05 * Math.sin(t * 2 + i), by = ((t * 0.3 + i * 0.37) % 1) * 2 - 1;
+    if (Math.hypot(u - bx, v - by) < 0.07) o.setRGB(0.6, 1.0, 1.4);
+  }
+  const f2 = fishAt(u, v, -(1.4 - ((t * 0.2 + 0.5) % 1) * 2.8), -0.5 + 0.1 * Math.sin(t * 2), 0.65, -1, [0.2, 1.3, 0.7], [0.1, 0.8, 0.5]);
+  if (f2) o.setRGB(f2[0], f2[1], f2[2]);
+  const f1 = fishAt(u, v, -1.4 + ((t * 0.28) % 1) * 2.8, 0.1 + 0.15 * Math.sin(t * 1.5), 1, 1, [1.7, 0.6, 0.05], [1.5, 0.4, 0.05]);
+  if (f1) o.setRGB(f1[0], f1[1], f1[2]);
+}
+function spriteRocket(u, v, t, o) {
+  o.setRGB(0.02, 0.03, 0.09);
+  for (let i = 0; i < 12; i++) {
+    const sx = H1(i) * 2 - 1, sy = (((H1(i + 50) * 2 - t * (0.4 + H1(i + 9) * 0.5)) % 2) + 2) % 2 - 1;
+    if (Math.abs(u - sx) < 0.03 && Math.abs(v - sy) < 0.07) o.setRGB(0.9, 0.9, 1.2);
+  }
+  const cx = 0.04 * Math.sin(t * 3), vv = v + 0.02 * Math.sin(t * 17);
+  const fl = 0.8 + 0.3 * Math.sin(t * 30), fy = -0.62 - vv;
+  if (fy > 0 && fy < 0.55 * fl && Math.abs(u - cx) < 0.14 * (1 - fy / (0.55 * fl))) o.setRGB(1.8, 0.4 + 1.2 * (1 - fy / (0.55 * fl)), 0.1);
+  for (const sx of [-1, 1]) if (tri((u - cx) * sx, vv, 0.16, -0.1, 0.46, -0.62, 0.16, -0.46)) o.setRGB(1.7, 0.1, 0.1);
+  if (ell(u, vv, cx, 0, 0.22, 0.62)) {
+    o.setRGB(1.5, 1.5, 1.6);
+    if (vv > 0.36) o.setRGB(1.8, 0.1, 0.1);
+    const wd = Math.hypot(u - cx, vv - 0.1);
+    if (wd < 0.12) o.setRGB(0.6, 0.6, 0.7);
+    if (wd < 0.09) o.setRGB(0.2, 1.0, 1.6);
+  }
+}
+
+/* ───────────── 22 mode lampu ───────────── */
 const WHITE = new THREE.Color(1, 1, 1);
 // fn(th, r, rnd, k, t, c, c2, hue, out)
 const MODES = [
@@ -887,23 +1002,73 @@ const MODES = [
     out.setHSL(frac(hue + v * 0.35), 1, 0.5, THREE.SRGBColorSpace).multiplyScalar(v < 0.5 ? 1 : 0.12);
   }],
   ['Warna-warni',      (th, r, rnd, k, t, c, c2, hue, out) => { out.setHSL(frac(hue + t * 0.07 + th * 0.35), 1, 0.55, THREE.SRGBColorSpace); }],
+  ['Kembang Api', (th, r, rnd, k, t, c, c2, hue, out) => {
+    out.setRGB(0.03, 0.03, 0.05);
+    for (let b = 0; b < 3; b++) {
+      const tt = t * 1.1 + b / 3, s = Math.floor(tt), p = tt - s, id = s * 3 + b;
+      const w = 0.05 + 0.14 * Math.sqrt(p);
+      let d = Math.abs(th - H1(id)); d = Math.min(d, 1 - d);
+      const I = Math.exp(-(d * d) / (w * w)) * Math.pow(1 - p, 1.5) * 2.2 * (0.65 + 0.35 * Math.sin(t * 20 + rnd * 50));
+      if (I > 0.01) { _c3.setHSL(H1(id + 7), 1, 0.55, THREE.SRGBColorSpace); out.r += _c3.r * I; out.g += _c3.g * I; out.b += _c3.b * I; }
+    }
+  }],
+  ['Radar', (th, r, rnd, k, t, c, c2, hue, out) => {
+    const d = frac(frac(t * 0.35) - th), I = Math.exp(-d * 5) * 1.6;
+    out.setRGB(0.02 + 0.25 * I, 0.04 + 1.5 * I, 0.02 + 0.35 * I);
+    if (rnd > 0.93) { const q = Math.exp(-d * 2.2) * 0.9; out.r += 0.8 * q; out.g += 0.8 * q; out.b += 0.8 * q; }
+  }],
+  ['Api', (th, r, rnd, k, t, c, c2, hue, out) => {
+    const h = (Math.sin(th * TAU) * r + 1) / 2;
+    const n = 0.5 + 0.5 * Math.sin(t * 7 + rnd * 40) * Math.sin(t * 3.1 + rnd * 17);
+    const I = Math.min(1.4, Math.max(0.03, 1.15 - h * 1.1 + (n - 0.5) * 0.55));
+    out.setRGB(1.7 * I, 1.1 * I * I, 0.1 * I * I * I);
+  }],
+  ['Laut', (th, r, rnd, k, t, c, c2, hue, out) => {
+    const x = Math.cos(th * TAU) * r, y = Math.sin(th * TAU) * r;
+    const w = 0.5 + 0.5 * Math.sin(TAU * (y * 0.9 - t * 0.35) + x * 2);
+    out.setRGB(0.9 * Math.pow(w, 6), 0.25 + 0.9 * w * w, 0.8 + 0.6 * w);
+  }],
+  ['Senyum', themed(1.5, 1.1, 0.1, 0.6), spriteSmile],
+  ['Hati', themed(1.6, 0.1, 0.3, 0.9), spriteHeart],
+  ['Kucing', themed(1.5, 0.65, 0.08, 0.5), spriteCat],
+  ['Robot', themed(0.2, 1.1, 1.6, 1.2), spriteRobot],
+  ['Ikan', themed(0.1, 0.7, 1.6, 0.4), spriteFish],
+  ['Roket', themed(1.6, 0.35, 0.15, 1.6), spriteRocket],
 ];
+
+/* ───────────── Layar karakter (lampu piksel di tengah roda, tidak ikut berputar) ───────────── */
+const SCR_N = 26, SCR_SP = 8.4, SCR_HALF = SCR_N * SCR_SP / 2;
+const scrCells = [];
+for (let j = 0; j < SCR_N; j++) for (let i = 0; i < SCR_N; i++) {
+  const x = (i - (SCR_N - 1) / 2) * SCR_SP, y = ((SCR_N - 1) / 2 - j) * SCR_SP;
+  if (Math.hypot(x, y) <= R - 9) scrCells.push({ x, y, u: x / SCR_HALF, v: y / SCR_HALF });
+}
+const screenMesh = new THREE.InstancedMesh(new THREE.SphereGeometry(1, 8, 6), new THREE.MeshBasicMaterial({ color: 0xffffff, toneMapped: false }), scrCells.length);
+screenMesh.frustumCulled = false;
+scrCells.forEach((c, i) => {
+  _m.compose(_p.set(c.x, H + c.y, 0), noRot, _s.setScalar(2.7));
+  screenMesh.setMatrixAt(i, _m);
+  screenMesh.setColorAt(i, new THREE.Color(0, 0, 0));
+});
+screenMesh.visible = false;
+scene.add(screenMesh);
 
 /* ───────────── UI ───────────── */
 const modesEl = $('modes');
 const KEYS = ['1', '2', '3', '4', '5', '6', '7', '8', '9', '0', '-', '='];
-const MODE_ICONS = ['💡', '✨', '☄️', '🌈', '💓', '⭐', '🌊', '🎀', '🌀', '🚨', '🍭', '🎨'];
+const MODE_ICONS = ['💡', '✨', '☄️', '🌈', '💓', '⭐', '🌊', '🎀', '🌀', '🚨', '🍭', '🎨', '🎆', '📡', '🔥', '🐚', '😀', '❤️', '🐱', '🤖', '🐟', '🚀'];
 MODES.forEach(([name], i) => {
   const b = document.createElement('button');
   b.className = 'tile';
   b.innerHTML = `<span class="e">${MODE_ICONS[i]}</span><span>${name}</span>`;
-  b.title = `Tombol ${KEYS[i]}`;
+  b.title = KEYS[i] ? `Tombol ${KEYS[i]}` : MODES[i][0];
   b.addEventListener('click', () => setMode(i));
   modesEl.appendChild(b);
 });
 function setMode(i) {
   state.mode = (i + MODES.length) % MODES.length;
   [...modesEl.children].forEach((b, j) => b.classList.toggle('active', j === state.mode));
+  screenMesh.visible = !!MODES[state.mode][2];
   $('modeName').textContent = `${MODE_ICONS[state.mode]} ${MODES[state.mode][0]}`;
 }
 setMode(0);
@@ -1194,6 +1359,17 @@ function frame() {
     sr += tmp.r; sg += tmp.g; sb += tmp.b;
   }
   lampMesh.instanceColor.needsUpdate = true;
+  const sprFn = MODES[state.mode][2];
+  if (sprFn) {
+    const sarr = screenMesh.instanceColor.array, sb2 = Math.min(1.5, b * 0.6);
+    for (let i = 0; i < scrCells.length; i++) {
+      const cc = scrCells[i];
+      sprFn(cc.u, cc.v, lampT, tmp);
+      const o = i * 3;
+      sarr[o] = tmp.r * sb2; sarr[o + 1] = tmp.g * sb2; sarr[o + 2] = tmp.b * sb2;
+    }
+    screenMesh.instanceColor.needsUpdate = true;
+  }
   mean.setRGB(sr / NL, sg / NL, sb / NL);
 
   // kabin: posisi berputar, orientasi tetap tegak; jendela ikut warna lampu

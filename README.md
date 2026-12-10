@@ -2,7 +2,7 @@
 
 Bianglala interaktif (Three.js): 48 kabin, rangka truss, penyangga satu sisi.
 
-- **12 mode lampu** — tombol `1`–`9`, `0`, `-`, `=` atau klik di panel
+- **22 mode lampu (termasuk karakter: Senyum, Hati, Kucing, Robot, Ikan, Roket)** — tombol `1`–`9`, `0`, `-`, `=` atau klik di panel
 - **Kecepatan putar** 0–6 putaran/menit, jeda, balik arah
 - **Waktu**: Pagi, Siang, Sore, Malam (langit, matahari/bulan, kabut; tombol `T`)
 - **Alas realistis**: paving bertekstur, air dengan ombak & pantulan, bayangan roda, pagar tepi, lampu taman, pohon palem (kotak "Pantulan air" bisa dimatikan bila HP/laptop berat)
@@ -21,11 +21,11 @@ Klik dua kali `index.html`, atau pakai server: `python3 -m http.server 8000`.
 
 ## Edit kode
 
-Sumber ada di `main.js`. Setelah mengubah, bundel ulang:
+Sumber ada di `main.js` (+ `vendor/`). Setelah mengubah, bundel ulang:
 
 ```bash
-npm i three esbuild
-npx esbuild main.js --bundle --minify --format=iife --outfile=app.js
+npm i -D esbuild
+npx esbuild main.js --bundle --minify --format=iife --alias:three=./vendor/three/three.module.js --alias:three/addons=./vendor/three/addons --outfile=app.js
 ```
 
 ## Deploy ke GitHub Pages
@@ -68,4 +68,4 @@ Mode lampu ada di array `MODES` — tambah satu fungsi untuk membuat mode baru.
 
 ## Lisensi
 
-Kode proyek: bebas dipakai. Three.js (MIT) ikut terbundel di `app.js`.
+Kode proyek: bebas dipakai. `vendor/three/` = Three.js (MIT, lihat `vendor/three/LICENSE`).
