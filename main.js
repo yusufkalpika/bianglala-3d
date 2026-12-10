@@ -551,19 +551,19 @@ function buildingParts(type, w, d, h, oU, oV) {
 /* ───────────── Roda (5 model, dibangun ulang saat ganti) ───────────── */
 // R = jari-jari, H = tinggi poros. Skala 1 satuan = 1 m (tinggi total ≈ 2R + 27).
 const MODELS = [
-  { id: 'ain', icon: '🇦🇪', name: 'Ain Dubai', info: '250 m · Dubai · terbesar di dunia',
+  { id: 'ain', icon: '🏜️', name: 'Ain Dubai', info: '250 m · Dubai · terbesar di dunia',
     R: 125, SIDE: 4.2, N: 48, depth: 6, tube: 1.5, nt: 96, ns: 48, spokes: 'cross', legs: 'ain',
     legSpread: 0.56, legDepth: 0.74, back: 1.2, cab: { s: [3.7, 3.2, 4.5], off: 7.2, z: 0 }, frame: '#c9d2e0', cabin: '#8fd3ff' },
-  { id: 'hr', icon: '🇺🇸', name: 'High Roller', info: '167,6 m · Las Vegas · 28 kabin bola',
+  { id: 'hr', icon: '🎰', name: 'High Roller', info: '167,6 m · Las Vegas · 28 kabin bola',
     R: 80, SIDE: 3.0, N: 28, depth: 3.6, tube: 1.0, nt: 64, ns: 32, spokes: 'radial', legs: 'ain',
     legSpread: 0.42, legDepth: 0.5, back: 0, cab: { s: [4.7, 4.7, 4.7], off: 6.6, z: 0 }, frame: '#dfe3ea', cabin: '#cfe6ff' },
-  { id: 'sf', icon: '🇸🇬', name: 'Singapore Flyer', info: '165 m · Singapura · kabin kapsul panjang',
+  { id: 'sf', icon: '🦁', name: 'Singapore Flyer', info: '165 m · Singapura · kabin kapsul panjang',
     R: 79, SIDE: 2.8, N: 28, depth: 4.6, tube: 1.1, nt: 64, ns: 40, spokes: 'radial', legs: 'aframe2',
     legSpread: 0.5, cab: { s: [6.4, 3.0, 3.9], off: 6.4, z: 0 }, frame: '#c4ccd8', cabin: '#ffe9a8', terminal: true },
-  { id: 'nc', icon: '🇨🇳', name: 'Star of Nanchang', info: '160 m · Nanchang · 60 kabin',
+  { id: 'nc', icon: '⭐', name: 'Star of Nanchang', info: '160 m · Nanchang · 60 kabin',
     R: 76, SIDE: 3.4, N: 60, depth: 5, tube: 1.1, nt: 80, ns: 40, spokes: 'cross', legs: 'aframe2',
     legSpread: 0.46, cab: { s: [2.6, 2.4, 3.0], off: 5.0, z: 0 }, frame: '#e8c76a', cabin: '#ffd9c2' },
-  { id: 'le', icon: '🇬🇧', name: 'London Eye', info: '135 m · London · 32 kapsul telur di sisi luar',
+  { id: 'le', icon: '🕰️', name: 'London Eye', info: '135 m · London · 32 kapsul telur di sisi luar',
     R: 62, SIDE: 2.2, N: 32, depth: 3.2, tube: 0.9, nt: 64, ns: 32, spokes: 'cross', legs: 'ain',
     legSpread: 0.5, legDepth: 0.6, back: 1.35, cab: { s: [2.9, 3.7, 2.9], off: 4.8, z: 6.2 }, frame: '#f1f4f8', cabin: '#d8ecff' },
 ];
