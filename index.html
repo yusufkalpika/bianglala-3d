@@ -6,7 +6,7 @@
 <title>Bianglala 3D — Gaya Ain Dubai</title>
 <meta name="description" content="Bianglala 3D interaktif bergaya Ain Dubai: 12 mode lampu, atur kecepatan putar, ganti warna.">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Ccircle cx='32' cy='30' r='24' fill='none' stroke='%2338bdf8' stroke-width='4'/%3E%3Cpath d='M32 30V6M32 30v24M8 30h48M15 13l34 34M49 13L15 47' stroke='%2338bdf8' stroke-width='2'/%3E%3Cpath d='M32 30L20 60M32 30l12 30' stroke='%23c9d2e0' stroke-width='3'/%3E%3C/svg%3E">
-<link rel="stylesheet" href="style.css?v=7">
+<link rel="stylesheet" href="style.css?v=8">
 </head>
 <body>
 <canvas id="c"></canvas>
@@ -19,19 +19,16 @@
     <h1><span class="logo">🎡</span> Bianglala <small>ayo main!</small></h1>
     <button id="closePanel" class="x" title="Sembunyikan panel" aria-label="Sembunyikan panel">✕</button>
   </header>
-  <nav class="tabs" role="tablist">
-    <button role="tab" class="tab on" data-tab="utama" aria-selected="true"><span>🎡</span>Utama</button>
-    <button role="tab" class="tab" data-tab="lampu" aria-selected="false"><span>💡</span>Lampu</button>
-    <button role="tab" class="tab" data-tab="suasana" aria-selected="false"><span>🌅</span>Suasana</button>
-    <button role="tab" class="tab" data-tab="musik" aria-selected="false"><span>🎵</span>Musik</button>
-  </nav>
 
   <div class="panes">
-  <div class="pane on" data-pane="utama" role="tabpanel">
     <button id="btnPerson" class="hero"><span class="ic">🚶</span><span class="tx"><b>Jadi orang</b><small>Jalan-jalan di bawah &amp; naik bianglala</small></span><span class="go">Mulai ▸</span></button>
-
     <section>
-      <h2><i>🔄</i> Putaran</h2>
+      <h2><i>🎡</i> Pilih model</h2>
+      <div class="modes" id="models"></div>
+      <p class="note" id="modelInfo"></p>
+    </section>
+    <section>
+      <h2><i>🔄</i> Putar bianglala</h2>
       <div class="row">
         <button id="btnPlay" class="big stop"><span class="ic">⏸️</span><span>Berhenti</span></button>
         <button id="btnReverse" class="big"><span class="ic">🔄</span><span>Putar balik</span></button>
@@ -46,21 +43,17 @@
       </div>
     </section>
     <section>
-      <h2><i>🎡</i> Pilih model</h2>
-      <div class="modes" id="models"></div>
-      <p class="note" id="modelInfo"></p>
+      <h2><i>⏰</i> Waktu <span id="timeName"></span></h2>
+      <div class="times" id="times"></div>
+      <label class="switch"><span class="ic">🔁</span><span class="tx">Ganti waktu sendiri</span><input type="checkbox" id="autoTime"></label>
     </section>
-
-  </div>
-
-  <div class="pane" data-pane="lampu" role="tabpanel">
     <section>
-      <h2><i>💡</i> Gaya lampu <span id="modeName"></span></h2>
+      <h2><i>💡</i> Lampu <span id="modeName"></span></h2>
       <div id="modes" class="modes"></div>
       <label class="switch"><span class="ic">🔁</span><span class="tx">Ganti lampu sendiri</span><input type="checkbox" id="autoMode"></label>
     </section>
     <section>
-      <h2><i>🎚️</i> Atur lampu</h2>
+      <h2><i>🎚️</i> Kedip &amp; terang</h2>
       <div class="cap">Kedipnya</div>
       <div class="slider"><span class="end" title="Pelan">🐢</span><input type="range" id="tempo" min="0.2" max="4" step="0.05" value="1" aria-label="Kecepatan kedip"><span class="end" title="Cepat">🐇</span></div>
       <div class="cap">Terangnya</div>
@@ -83,14 +76,6 @@
       </div>
       <p class="note">🌈 Pelangi, 🍭 Spiral, dan 🎨 Warna-warni punya warna sendiri.</p>
     </section>
-  </div>
-
-  <div class="pane" data-pane="suasana" role="tabpanel">
-    <section>
-      <h2><i>⏰</i> Waktu <span id="timeName"></span></h2>
-      <div class="times" id="times"></div>
-      <label class="switch"><span class="ic">🔁</span><span class="tx">Ganti waktu sendiri</span><input type="checkbox" id="autoTime"></label>
-    </section>
     <section>
       <h2><i>👀</i> Pemandangan</h2>
       <label class="switch"><span class="ic">🧍</span><span class="tx">Orang jalan-jalan</span><input type="checkbox" id="chkPeople" checked></label>
@@ -99,9 +84,6 @@
       <label class="switch"><span class="ic">🌊</span><span class="tx">Air berkilau <small>(agak berat)</small></span><input type="checkbox" id="chkWater"></label>
       <label class="switch" id="audioRow" hidden><span class="ic">🔔</span><span class="tx">Suara sambutan</span><input type="checkbox" id="chkAudio"></label>
     </section>
-  </div>
-
-  <div class="pane" data-pane="musik" role="tabpanel">
     <section>
       <h2><i>🎵</i> Musik <span id="musicState"></span></h2>
       <div class="row"><button id="btnMusic" class="big go"><span class="ic">🎵</span><span>Putar musik</span></button></div>
@@ -110,7 +92,6 @@
       <div id="musicBox"><div id="ytplayer"></div></div>
       <p class="note" id="musicNote">Diputar dari YouTube.</p>
     </section>
-  </div>
   </div>
 
   <footer class="pfoot">
@@ -125,7 +106,7 @@
 <script>
 window.addEventListener('error',function(e){var l=document.getElementById('loading');if(l){l.classList.remove('hide');l.style.pointerEvents='auto';l.innerHTML='Gagal memuat bianglala.<br><small>'+(e.message||'error')+'<br>Pastikan browser mendukung WebGL.</small>';}});
 </script>
-<script src="app.js?v=20"></script>
+<script src="app.js?v=21"></script>
 <div id="musicToast" hidden>🔊 Ketuk layar untuk bunyikan musik</div>
 </body>
 </html>

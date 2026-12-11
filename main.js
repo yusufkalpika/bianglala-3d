@@ -1368,16 +1368,6 @@ function setPanel(open) {
 }
 tgl.addEventListener('click', () => setPanel(true));
 $('closePanel').addEventListener('click', () => setPanel(false));
-// tab menu
-{
-  const tabs = [...panel.querySelectorAll('.tab')], panes = [...panel.querySelectorAll('.pane')];
-  const show = (id) => {
-    tabs.forEach((t) => { const on = t.dataset.tab === id; t.classList.toggle('on', on); t.setAttribute('aria-selected', String(on)); });
-    panes.forEach((p) => p.classList.toggle('on', p.dataset.pane === id));
-    $('panel').querySelector('.panes').scrollTop = 0;
-  };
-  tabs.forEach((t) => t.addEventListener('click', () => show(t.dataset.tab)));
-}
 if (window.innerWidth <= 720) setPanel(false);
 
 

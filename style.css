@@ -194,3 +194,15 @@ section{padding:14px 0}
   .pfoot .hint{display:none}
   .tab span{font-size:18px}
 }
+
+/* ───────── satu menu, tampilan kartu (v8) ───────── */
+.panes{padding:6px 12px 10px;display:flex;flex-direction:column;gap:10px}
+.panes section{padding:12px;border:1px solid var(--line);border-top:1px solid var(--line);border-radius:16px;background:rgba(255,255,255,.045)}
+.panes section h2{margin:0 0 10px;font-size:14.5px}
+.panes .hero{margin:4px 0 0}
+.phead{padding-bottom:6px}
+.phead,.panes{position:relative}
+.phead{position:sticky;top:0;z-index:2;background:linear-gradient(var(--bg) 70%,transparent)}
+.panes section .modes{margin-bottom:6px}
+.panes .note:last-child{margin-bottom:0}
+@media (max-width:720px){#panel{max-height:62vh}}
