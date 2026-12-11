@@ -575,23 +575,23 @@ const MODELS = [
   // London Eye: tumpuan SATU sisi (kantilever): rangka-A di belakang roda + kabel penahan belakang; 32 kapsul oval di luar rim
   { id: 'le', icon: '🎡', name: 'London Eye', info: '135 m · London · 32 kapsul oval, tumpuan satu sisi',
     R: 60, SIDE: 1.6, N: 32, depth: 2.2, tube: 0.8, nt: 64, ns: 32, spokes: 'cross', legs: 'lon', legZ: 7, legSpread: 0.33, legDepth: 0.8,
-    clear: 10, noLobby: true, cab: { s: [3.4, 2.9, 2.6], off: 5.4, z: 0 }, frame: '#f4f6fa', cabin: '#cfe9ff' },
+    clear: 14, noLobby: true, cab: { s: [3.4, 2.9, 2.6], off: 5.4, z: 0 }, frame: '#f4f6fa', cabin: '#cfe9ff' },
   // Singapore Flyer: rim "ladder truss" datar (2 cincin + anak tangga), 28 kapsul di luar rim, 2 kolom tegak 85 m di tiap ujung as
   { id: 'sf', icon: '🦁', name: 'Singapore Flyer', info: '165 m · Singapura · rim tangga datar, 2 kolom',
     R: 75, SIDE: 0.6, N: 28, depth: 3.0, tube: 0.9, nt: 56, ns: 56, spokes: 'cross', flat: true, legs: 'cols', legZ: 11, hubHalf: 1.0,
-    clear: 10, noLobby: true, cab: { s: [3.4, 2.6, 2.6], off: 5.8, z: 0 }, frame: '#e6e9ef', cabin: '#bfe6ff' },
+    clear: 14, noLobby: true, cab: { s: [3.4, 2.6, 2.6], off: 5.8, z: 0 }, frame: '#e6e9ef', cabin: '#bfe6ff' },
   // Wiener Riesenrad (1897): 15 gerbong digantung di rim, jari-jari kabel baja, dua rangka penyangga di ujung as 10,78 m
   { id: 'rr', icon: '🎻', name: 'Riesenrad Wina', info: '64,75 m · Wina · 15 gerbong merah, 1897',
     R: 30.5, SIDE: 3.2, N: 15, depth: 2.8, tube: 0.45, nt: 60, ns: 30, spokes: 'radial', legs: 'aframe2', legZ: 6.4, legSpread: 0.55,
-    clear: 4.5, noLobby: true, cab: { shape: 'box', hang: 3.2, s: [1.7, 1.5, 1.4], off: 0, z: 0 }, frame: '#d9d4c7', cabin: '#d9433a' },
+    clear: 10, noLobby: true, cab: { shape: 'box', hang: 3.2, s: [1.7, 1.5, 1.4], off: 0, z: 0 }, frame: '#d9d4c7', cabin: '#d9433a' },
   // Cosmo Clock 21: 60 lengan, jam raksasa di tengah (jarum mengikuti waktu), 60 gondola
   { id: 'cc', icon: '🕒', name: 'Cosmo Clock 21', info: '112,5 m · Yokohama · jam raksasa, 60 gondola',
     R: 50, SIDE: 2.0, N: 60, depth: 2.5, tube: 0.5, nt: 120, ns: 60, spokes: 'radial', legs: 'aframe2', legZ: 13, legSpread: 0.4, hubHalf: 1.0, clock: true,
-    clear: 10, noLobby: true, cab: { shape: 'box', s: [1.5, 1.3, 1.2], off: 3.2, z: 0 }, frame: '#e8edf5', cabin: '#ffd27a' },
+    clear: 12, noLobby: true, cab: { shape: 'box', s: [1.5, 1.3, 1.2], off: 3.2, z: 0 }, frame: '#e8edf5', cabin: '#ffd27a' },
   // Ferris Wheel 1893 (Chicago): 36 gerbong kayu besar digantung, dua menara penyangga as 14 m
   { id: 'fw', icon: '🎪', name: 'Ferris Wheel 1893', info: '80 m · Chicago 1893 · 36 gerbong, 2 menara',
     R: 38, SIDE: 4.5, N: 36, depth: 3.0, tube: 0.6, nt: 72, ns: 40, spokes: 'radial', legs: 'aframe2', legZ: 7.2, legSpread: 0.34,
-    clear: 5, noLobby: true, cab: { shape: 'box', hang: 3.1, s: [3.6, 1.5, 2.0], off: 0, z: 0 }, frame: '#8e98a6', cabin: '#b98a5a' },
+    clear: 10, noLobby: true, cab: { shape: 'box', hang: 3.1, s: [3.6, 1.5, 2.0], off: 0, z: 0 }, frame: '#8e98a6', cabin: '#b98a5a' },
 ];
 let MODEL = MODELS[0];
 const noRot = new THREE.Quaternion();
