@@ -206,3 +206,13 @@ section{padding:14px 0}
 .panes section .modes{margin-bottom:6px}
 .panes .note:last-child{margin-bottom:0}
 @media (max-width:720px){#panel{max-height:62vh}}
+
+/* ───────── font & ketebalan (v9) ───────── */
+:root{--font:"Nunito",ui-rounded,"Segoe UI",system-ui,-apple-system,sans-serif}
+html,body,button,input,output,#personHud,#personHud .phb,#musicToast{font-family:var(--font)}
+#panel *,#personHud,#personHud *,#musicToast{font-weight:400!important}
+#panel h1,#panel h2,#panel h1 *,#panel h2 *{font-weight:700!important}
+#panel h2 span{font-weight:500!important}
+.tile,.tile *,.hero .tx b,.hero .go,.big,.chips button,.cl,.cap,.switch .tx{font-weight:500!important}
+.hero .tx b{font-weight:700!important}
+#panel{letter-spacing:.005em}
