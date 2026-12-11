@@ -1367,14 +1367,16 @@ function setPanel(open) {
   tgl.setAttribute('aria-expanded', String(open));
 }
 tgl.addEventListener('click', () => setPanel(true));
-// tombol tutup ada di judul panel
+$('closePanel').addEventListener('click', () => setPanel(false));
+// tab menu
 {
-  const x = document.createElement('button');
-  x.textContent = '✕';
-  x.title = 'Sembunyikan panel';
-  x.style.cssText = 'float:right;padding:2px 8px;font-size:12px';
-  x.addEventListener('click', () => setPanel(false));
-  panel.querySelector('h1').prepend(x);
+  const tabs = [...panel.querySelectorAll('.tab')], panes = [...panel.querySelectorAll('.pane')];
+  const show = (id) => {
+    tabs.forEach((t) => { const on = t.dataset.tab === id; t.classList.toggle('on', on); t.setAttribute('aria-selected', String(on)); });
+    panes.forEach((p) => p.classList.toggle('on', p.dataset.pane === id));
+    $('panel').querySelector('.panes').scrollTop = 0;
+  };
+  tabs.forEach((t) => t.addEventListener('click', () => show(t.dataset.tab)));
 }
 if (window.innerWidth <= 720) setPanel(false);
 
