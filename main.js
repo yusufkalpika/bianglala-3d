@@ -1693,7 +1693,7 @@ function enterPerson() {
   camera.near = 0.2; camera.updateProjectionMatrix();
   person.x = BOARD.x; person.z = BOARD.z + 16; person.yaw = 0; person.pitch = 0.05; person.riding = -1;
   hud.hidden = false; boardMarker.visible = true;
-  $('panel').classList.add('closed'); tgl.setAttribute('aria-expanded', 'false');
+  setPanel(false);
   $('btnPerson').classList.add('active');
   setHint('Geser layar / seret mouse untuk melihat · WASD atau joystick untuk jalan · dekati lingkaran biru untuk naik');
 }
@@ -1704,6 +1704,7 @@ function exitPerson() {
   camera.near = 1; camera.updateProjectionMatrix();
   camera.position.copy(person.saved.pos); controls.target.copy(person.saved.target); controls.update();
   hud.hidden = true; boardMarker.visible = false;
+  setPanel(true);
   $('btnPerson').classList.remove('active');
 }
 function startRide() {
