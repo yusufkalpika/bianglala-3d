@@ -149,3 +149,17 @@ kbd { background: rgba(255, 255, 255, .1); border: 1px solid var(--line); border
 #musicToast{position:fixed;left:50%;bottom:22px;transform:translateX(-50%);z-index:30;padding:10px 18px;border-radius:999px;background:rgba(20,26,52,.92);color:#fff;font:600 15px system-ui,sans-serif;box-shadow:0 4px 18px rgba(0,0,0,.45);border:1px solid rgba(255,255,255,.25);pointer-events:none;animation:mt 1.6s ease-in-out infinite}
 #musicToast[hidden]{display:none}
 @keyframes mt{50%{transform:translateX(-50%) scale(1.06)}}
+
+#personHud{position:fixed;inset:0;z-index:25;pointer-events:none;font-family:system-ui,sans-serif}
+#personHud[hidden]{display:none}
+#personHud .phb{position:absolute;pointer-events:auto;border:0;border-radius:999px;padding:12px 18px;font:700 16px system-ui,sans-serif;color:#fff;background:rgba(20,26,52,.82);box-shadow:0 4px 16px rgba(0,0,0,.4);cursor:pointer}
+#personHud .phb.go{background:linear-gradient(135deg,#22c55e,#0ea5e9)}
+#personHud .phb[hidden]{display:none}
+#phExit{top:14px;right:14px}
+#phQueue{top:14px;right:128px}
+#phBoard{left:50%;bottom:36px;transform:translateX(-50%);font-size:19px;padding:15px 26px}
+#phHint{position:absolute;left:50%;top:14px;transform:translateX(-50%);max-width:min(560px,60vw);padding:8px 14px;border-radius:14px;background:rgba(20,26,52,.7);color:#fff;font-size:13px;text-align:center}
+#phJoy{position:absolute;left:26px;bottom:26px;width:124px;height:124px;border-radius:50%;background:rgba(255,255,255,.14);border:2px solid rgba(255,255,255,.35);pointer-events:auto;touch-action:none;display:grid;place-items:center}
+#phKnob{width:52px;height:52px;border-radius:50%;background:rgba(255,255,255,.65);box-shadow:0 2px 8px rgba(0,0,0,.4)}
+#btnPerson.active{outline:3px solid #fff}
+@media (max-width:720px){#phQueue{top:62px;right:14px}#phHint{top:62px;left:14px;transform:none;max-width:60vw;font-size:12px}}

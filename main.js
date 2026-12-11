@@ -1280,6 +1280,7 @@ let modelIdx = 0;
 function setModel(i, keepView) {
   modelIdx = (i + MODELS.length) % MODELS.length;
   const M = MODELS[modelIdx];
+  if (typeof person !== 'undefined' && person.riding >= 0) stopRide();
   buildWheel(M);
   buildScreen();
   setFrameColor(M.frame);
@@ -1632,13 +1633,14 @@ function frame() {
   if (timeAuto) { timeTimer += dt; if (timeTimer > 10) { timeTimer = 0; setTime(timeIdx + 1); } }
   stepLook(1 - Math.exp(-dt * 2.5));
   applyLook();
+  if (person.on) updatePerson(dt);
   sky.position.copy(camera.position);
   sunDisc.position.copy(camera.position).addScaledVector(look.dir, 3000);
   if (waterReal.visible) waterReal.material.uniforms.time.value += dt * 0.6;
   lampPostMat.color.setRGB(1.0, 0.72, 0.4).multiplyScalar(0.25 + 2.8 * look.win);
   updatePeople(dt);
   if ((frameNo++ % 3) === 0) renderer.shadowMap.needsUpdate = true;
-  controls.update();
+  if (!person.on) controls.update();
   composer.render();
 
   // resolusi adaptif: turunkan kalau FPS rendah, naikkan pelan kalau lega
@@ -1653,8 +1655,148 @@ function frame() {
   if (firstFrame) { firstFrame = false; $('loading').classList.add('hide'); }
 }
 
+/* ───────────── Mode orang: jalan-jalan & naik bianglala ───────────── */
+const person = { on: false, yaw: 0, pitch: 0, x: 0, z: 0, riding: -1, fly: 1, from: new THREE.Vector3(), saved: null, keys: {}, joy: { x: 0, y: 0 }, bob: 0 };
+const BOARD = { x: 0, z: 34 };
+const EYE = 1.65;
+const boardMarker = new THREE.Mesh(new THREE.RingGeometry(3.2, 4.4, 48).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0x5ee0ff, toneMapped: false, transparent: true, opacity: 0.9, fog: false }));
+boardMarker.position.set(BOARD.x, PLAZA_Y + 0.08, BOARD.z);
+boardMarker.visible = false;
+scene.add(boardMarker);
+
+const hud = document.createElement('div');
+hud.id = 'personHud'; hud.hidden = true;
+hud.innerHTML = `<div id="phHint"></div>
+  <button id="phExit" class="phb">⬅️ Keluar</button>
+  <button id="phQueue" class="phb">📍 Ke antrean</button>
+  <button id="phBoard" class="phb go" hidden>🎡 Naik (E)</button>
+  <div id="phJoy"><div id="phKnob"></div></div>`;
+document.body.appendChild(hud);
+
+function cabinWorldPos(i, out) {
+  const a = wheelAngle + (i / N_CABIN) * TAU;
+  if (CAB_HANG) return out.set(Math.cos(a) * R, H + Math.sin(a) * R - CAB_HANG, CAB_Z);
+  return out.set(Math.cos(a) * (R + CAB_OFF), H + Math.sin(a) * (R + CAB_OFF), CAB_Z);
+}
+const _cw = new THREE.Vector3();
+function nearestBottomCabin() {
+  let best = 0, by = 1e9;
+  for (let i = 0; i < N_CABIN; i++) { cabinWorldPos(i, _cw); if (_cw.y < by) { by = _cw.y; best = i; } }
+  return best;
+}
+function setHint(t) { $('phHint').textContent = t; }
+function enterPerson() {
+  if (person.on) return;
+  person.on = true;
+  person.saved = { pos: camera.position.clone(), target: controls.target.clone() };
+  controls.enabled = false; controls.autoRotate = false;
+  camera.near = 0.2; camera.updateProjectionMatrix();
+  person.x = BOARD.x; person.z = BOARD.z + 16; person.yaw = 0; person.pitch = 0.05; person.riding = -1;
+  hud.hidden = false; boardMarker.visible = true;
+  $('panel').classList.add('closed'); tgl.setAttribute('aria-expanded', 'false');
+  $('btnPerson').classList.add('active');
+  setHint('Geser layar / seret mouse untuk melihat · WASD atau joystick untuk jalan · dekati lingkaran biru untuk naik');
+}
+function exitPerson() {
+  if (!person.on) return;
+  person.on = false; person.riding = -1;
+  controls.enabled = true;
+  camera.near = 1; camera.updateProjectionMatrix();
+  camera.position.copy(person.saved.pos); controls.target.copy(person.saved.target); controls.update();
+  hud.hidden = true; boardMarker.visible = false;
+  $('btnPerson').classList.remove('active');
+}
+function startRide() {
+  if (!person.on || person.riding >= 0) return;
+  person.riding = nearestBottomCabin();
+  person.fly = 0; person.from.copy(camera.position);
+  $('phBoard').textContent = '⬇️ Turun (E)'; $('phBoard').hidden = false;
+  setHint('Kamu di dalam kabin · seret untuk melihat sekeliling · ubah kecepatan di panel 🎛️');
+}
+function stopRide() {
+  if (person.riding < 0) return;
+  person.riding = -1;
+  person.x = BOARD.x; person.z = BOARD.z + 4; person.yaw = 0; person.pitch = 0.05;
+  $('phBoard').textContent = '🎡 Naik (E)';
+  setHint('Sudah turun. Jalan-jalan lagi, atau naik lagi di lingkaran biru.');
+}
+function toggleBoard() { if (person.riding >= 0) stopRide(); else if (Math.hypot(person.x - BOARD.x, person.z - BOARD.z) < 8) startRide(); }
+
+$('btnPerson').addEventListener('click', () => (person.on ? exitPerson() : enterPerson()));
+$('phExit').addEventListener('click', exitPerson);
+$('phQueue').addEventListener('click', () => { if (person.riding < 0) { person.x = BOARD.x; person.z = BOARD.z + 6; person.yaw = 0; } });
+$('phBoard').addEventListener('click', toggleBoard);
+window.addEventListener('keydown', (e) => {
+  if (!person.on || /INPUT|TEXTAREA|SELECT/.test(e.target.tagName)) return;
+  person.keys[e.code] = true;
+  if (e.code === 'KeyE') toggleBoard();
+  if (e.code === 'Escape') { person.riding >= 0 ? stopRide() : exitPerson(); }
+  if (e.code.startsWith('Arrow') || e.code === 'Space') e.preventDefault();
+});
+window.addEventListener('keyup', (e) => { person.keys[e.code] = false; });
+window.addEventListener('blur', () => { person.keys = {}; });
+
+// geser untuk melihat sekeliling
+{
+  let lookId = null, lx = 0, ly = 0;
+  canvas.addEventListener('pointerdown', (e) => { if (!person.on) return; lookId = e.pointerId; lx = e.clientX; ly = e.clientY; canvas.setPointerCapture(e.pointerId); });
+  canvas.addEventListener('pointermove', (e) => {
+    if (!person.on || e.pointerId !== lookId) return;
+    person.yaw -= (e.clientX - lx) * 0.0055; person.pitch = Math.max(-1.35, Math.min(1.35, person.pitch - (e.clientY - ly) * 0.0055));
+    lx = e.clientX; ly = e.clientY;
+  });
+  const up = (e) => { if (e.pointerId === lookId) lookId = null; };
+  canvas.addEventListener('pointerup', up); canvas.addEventListener('pointercancel', up);
+}
+// joystick layar sentuh
+{
+  const joy = $('phJoy'), knob = $('phKnob');
+  let jid = null, cx = 0, cy = 0;
+  const setJ = (e) => {
+    let dx = e.clientX - cx, dy = e.clientY - cy; const d = Math.hypot(dx, dy), m = 46;
+    if (d > m) { dx *= m / d; dy *= m / d; }
+    person.joy.x = dx / m; person.joy.y = dy / m; knob.style.transform = `translate(${dx}px,${dy}px)`;
+  };
+  joy.addEventListener('pointerdown', (e) => { jid = e.pointerId; const r = joy.getBoundingClientRect(); cx = r.left + r.width / 2; cy = r.top + r.height / 2; joy.setPointerCapture(e.pointerId); setJ(e); e.stopPropagation(); });
+  joy.addEventListener('pointermove', (e) => { if (e.pointerId === jid) setJ(e); });
+  const end = (e) => { if (e.pointerId !== jid) return; jid = null; person.joy.x = person.joy.y = 0; knob.style.transform = ''; };
+  joy.addEventListener('pointerup', end); joy.addEventListener('pointercancel', end);
+}
+
+const _fwd = new THREE.Vector3();
+function updatePerson(dt) {
+  const k = person.keys;
+  if (person.riding < 0) {
+    const f = (k.KeyW || k.ArrowUp ? 1 : 0) - (k.KeyS || k.ArrowDown ? 1 : 0) - person.joy.y;
+    const sd = (k.KeyD ? 1 : 0) - (k.KeyA ? 1 : 0) + person.joy.x;
+    if (k.ArrowLeft) person.yaw += 1.8 * dt;
+    if (k.ArrowRight) person.yaw -= 1.8 * dt;
+    const sp = (k.ShiftLeft || k.ShiftRight ? 10 : 4.6) * dt;
+    const fx = -Math.sin(person.yaw), fz = -Math.cos(person.yaw), rx = Math.cos(person.yaw), rz = -Math.sin(person.yaw);
+    const mx = (fx * f + rx * sd) * sp, mz = (fz * f + rz * sd) * sp;
+    const blocked = (x, z) => Math.hypot(x, z) > 178 || (lobbyGroup && lobbyGroup.visible && inLobby(x, z));
+    if (!blocked(person.x + mx, person.z)) person.x += mx;
+    if (!blocked(person.x, person.z + mz)) person.z += mz;
+    const moving = Math.abs(f) + Math.abs(sd) > 0.05;
+    if (moving) person.bob += dt * 9;
+    camera.position.set(person.x, PLAZA_Y + EYE + (moving ? Math.sin(person.bob) * 0.05 : 0), person.z);
+    const near = Math.hypot(person.x - BOARD.x, person.z - BOARD.z) < 8;
+    $('phBoard').hidden = !near;
+    boardMarker.material.opacity = 0.55 + 0.4 * Math.sin(performance.now() * 0.005);
+    if (near) setHint('Tekan E atau tombol Naik untuk naik bianglala');
+  } else {
+    cabinWorldPos(person.riding, _cw);
+    const sy = MODEL.cab.s[1];
+    _cw.y += Math.max(-0.2 * sy, Math.min(0.45 * sy, 1.5 - 0.42 * sy));
+    person.fly = Math.min(1, person.fly + dt / 1.4);
+    const t = person.fly * person.fly * (3 - 2 * person.fly);
+    camera.position.lerpVectors(person.from, _cw, t);
+  }
+  camera.rotation.set(person.pitch, person.yaw, 0, 'YXZ');
+}
+
 setModel(0, true);
 renderer.setAnimationLoop(frame);
 
 // hook untuk pengujian headless
-window.__ferris = { state, setMode, setTime, updatePeople, look, looks, stepLook, renderer, scene, camera, frame, controls, stop: () => renderer.setAnimationLoop(null) };
+window.__ferris = { person, state, setMode, setTime, updatePeople, look, looks, stepLook, renderer, scene, camera, frame, controls, stop: () => renderer.setAnimationLoop(null) };

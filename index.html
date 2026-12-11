@@ -6,7 +6,7 @@
 <title>Bianglala 3D — Gaya Ain Dubai</title>
 <meta name="description" content="Bianglala 3D interaktif bergaya Ain Dubai: 12 mode lampu, atur kecepatan putar, ganti warna.">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Ccircle cx='32' cy='30' r='24' fill='none' stroke='%2338bdf8' stroke-width='4'/%3E%3Cpath d='M32 30V6M32 30v24M8 30h48M15 13l34 34M49 13L15 47' stroke='%2338bdf8' stroke-width='2'/%3E%3Cpath d='M32 30L20 60M32 30l12 30' stroke='%23c9d2e0' stroke-width='3'/%3E%3C/svg%3E">
-<link rel="stylesheet" href="style.css?v=5">
+<link rel="stylesheet" href="style.css?v=6">
 </head>
 <body>
 <canvas id="c"></canvas>
@@ -16,6 +16,12 @@
 
 <aside id="panel">
   <h1>🎡 Bianglala <small>ayo main!</small></h1>
+
+  <section>
+    <h2><i>🚶</i> Jadi orang</h2>
+    <div class="row"><button id="btnPerson" class="big go"><span class="ic">🚶</span><span>Jalan &amp; naik bianglala</span></button></div>
+    <p class="note">Jalan di bawah (WASD / joystick), lalu naik kabin dari lingkaran biru.</p>
+  </section>
 
   <section>
     <h2><i>🎡</i> Model</h2>
@@ -100,7 +106,7 @@
 <script>
 window.addEventListener('error',function(e){var l=document.getElementById('loading');if(l){l.classList.remove('hide');l.style.pointerEvents='auto';l.innerHTML='Gagal memuat bianglala.<br><small>'+(e.message||'error')+'<br>Pastikan browser mendukung WebGL.</small>';}});
 </script>
-<script src="app.js?v=16"></script>
+<script src="app.js?v=17"></script>
 <div id="musicToast" hidden>🔊 Ketuk layar untuk bunyikan musik</div>
 </body>
 </html>
