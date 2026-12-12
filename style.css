@@ -219,3 +219,5 @@ html,body,button,input,output,#personHud,#personHud .phb,#musicToast{font-family
 
 #btnHome{position:fixed;top:12px;right:12px;z-index:12;width:44px;height:44px;display:grid;place-items:center;border-radius:50%;background:rgba(20,26,52,.78);border:1px solid rgba(255,255,255,.25);font-size:22px;text-decoration:none;backdrop-filter:blur(6px);box-shadow:0 4px 14px rgba(0,0,0,.35)}
 #btnHome:active{transform:scale(.94)}
+
+a.chip,#btnHome{touch-action:manipulation;-webkit-tap-highlight-color:transparent;pointer-events:auto}/*home*/
