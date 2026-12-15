@@ -221,3 +221,16 @@ html,body,button,input,output,#personHud,#personHud .phb,#musicToast{font-family
 #btnHome:active{transform:scale(.94)}
 
 a.chip,#btnHome{touch-action:manipulation;-webkit-tap-highlight-color:transparent;pointer-events:auto}/*home*/
+
+/* ===== Tampilan HP (15 Des): panel, peta & tombol diperkecil ===== */
+@media (orientation:landscape) and (max-height:500px){
+  body>:where(*:not(canvas):not(#c):not(#loading):not(#touchUI):not(script):not(style):not(#personHud)){zoom:.62}
+  #personHud>:not(#phJoy){zoom:.62}
+  #phJoy{width:100px;height:100px;left:18px;bottom:18px}
+  #phKnob{width:42px;height:42px}
+}
+@media (orientation:portrait) and (max-width:520px){
+  body>:where(*:not(canvas):not(#c):not(#loading):not(#touchUI):not(script):not(style):not(#personHud)){zoom:.8}
+  body>#topbar{zoom:.72}
+  #personHud>:not(#phJoy){zoom:.8}
+}
