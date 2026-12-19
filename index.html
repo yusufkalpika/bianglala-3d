@@ -16,7 +16,7 @@
 <canvas id="c"></canvas>
 <div id="loading">🎡 Memuat bianglala…</div>
 
-<a id="btnHome" href="https://yusufkalpika.github.io/" aria-label="Kembali ke beranda game" title="Kembali ke beranda">🏠</a>
+<a id="btnHome" href="/" aria-label="Kembali ke beranda game" title="Kembali ke beranda">🏠</a>
 <button id="togglePanel" aria-label="Buka panel kontrol" aria-expanded="true">🎛️</button>
 
 <aside id="panel">
@@ -111,7 +111,8 @@
 <script>
 window.addEventListener('error',function(e){var l=document.getElementById('loading');if(l){l.classList.remove('hide');l.style.pointerEvents='auto';l.innerHTML='Gagal memuat bianglala.<br><small>'+(e.message||'error')+'<br>Pastikan browser mendukung WebGL.</small>';}});
 </script>
-<script src="app.js?v=22"></script>
+<script src="app.js?v=23"></script>
 <div id="musicToast" hidden>🔊 Ketuk layar untuk bunyikan musik</div>
+<script>if('serviceWorker'in navigator&&location.protocol==='https:')addEventListener('load',function(){navigator.serviceWorker.register('/sw.js').catch(function(){})});</script>
 </body>
 </html>
