@@ -6,6 +6,7 @@ import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js'
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { Water } from 'three/addons/objects/Water.js';
 import * as BufferGeometryUtils from 'three/addons/utils/BufferGeometryUtils.js';
+import { eco } from './economy.js';
 
 /* ───────────── Konstanta & state ───────────── */
 const TAU = Math.PI * 2;
@@ -30,7 +31,7 @@ const lightHex = { v: '#38bdf8' };
 
 /* ───────────── Renderer, kamera, composer ───────────── */
 const canvas = $('c');
-const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
+const renderer = __rp(new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' }), {desk:9,phone:9,gate:0});
 const PR_MAX = Math.min(window.devicePixelRatio, 1.25);
 let prNow = PR_MAX;
 renderer.setPixelRatio(prNow);
@@ -1253,16 +1254,31 @@ const MODE_ICONS = ['💡', '✨', '☄️', '🌈', '💓', '⭐', '🌊', '�
 MODES.forEach(([name], i) => {
   const b = document.createElement('button');
   b.className = 'tile';
-  b.innerHTML = `<span class="e">${MODE_ICONS[i]}</span><span>${name}</span>`;
+  b.innerHTML = `<span class="e">${MODE_ICONS[i]}</span><span>${name}</span><i class="lk">🔒</i>`;
   b.title = KEYS[i] ? `Tombol ${KEYS[i]}` : MODES[i][0];
-  b.addEventListener('click', () => setMode(i));
+  b.addEventListener('click', () => { setMode(i); if (eco.ownsMode(i)) eco.equipMode(i); });
   modesEl.appendChild(b);
 });
-function setMode(i) {
-  state.mode = (i + MODES.length) % MODES.length;
+function setMode(i, dir = 0) {
+  let n = (i + MODES.length) % MODES.length;
+  if (!eco.ownsMode(n)) {
+    if (!dir) { openTT(); return; }                 // dipilih langsung (klik/tombol): buka Garasi
+    for (let k = 0; k < MODES.length && !eco.ownsMode(n); k++) n = (n + dir + MODES.length) % MODES.length; // otomatis: lewati yang terkunci
+  }
+  state.mode = n;
   [...modesEl.children].forEach((b, j) => b.classList.toggle('active', j === state.mode));
   screenMesh.visible = !!MODES[state.mode][2];
   $('modeName').textContent = `${MODE_ICONS[state.mode]} ${MODES[state.mode][0]}`;
+}
+function pickFromGarage(it) {
+  if (it.meta.modelId) { const i = MODELS.findIndex((m) => m.id === it.meta.modelId); if (i >= 0) setModel(i); }
+  else if (it.meta.modeIndex != null) setMode(it.meta.modeIndex);
+}
+function openTT() { if (!eco.openGarage({ onPick: pickFromGarage })) setHint('Garasi belum siap'); }
+function paintCoins() {
+  const n = $('coinN'); if (n) n.textContent = eco.coins(); const b = $('btnKoin'); if (b) b.style.display = eco.TT ? '' : 'none';
+  [...modesEl.children].forEach((c, i) => c.classList.toggle('locked', !eco.ownsMode(i)));
+  [...($('models') ? $('models').children : [])].forEach((c, i) => c.classList.toggle('locked', !eco.ownsModel(MODELS[i].id)));
 }
 setMode(0);
 
@@ -1271,9 +1287,9 @@ const modelsEl = $('models');
 MODELS.forEach((M, i) => {
   const b = document.createElement('button');
   b.className = 'tile';
-  b.innerHTML = `<span class="e">${M.icon}</span><span>${M.name}</span>`;
+  b.innerHTML = `<span class="e">${M.icon}</span><span>${M.name}</span><i class="lk">🔒</i>`;
   b.title = `${M.name} — ${M.info}`;
-  b.addEventListener('click', () => setModel(i));
+  b.addEventListener('click', () => { if (!eco.ownsModel(M.id)) { openTT(); return; } setModel(i); eco.equipModel(M.id); });
   modelsEl.appendChild(b);
 });
 let modelIdx = 0;
@@ -1459,8 +1475,8 @@ window.addEventListener('keydown', (e) => {
   if (e.target instanceof HTMLInputElement && e.target.type !== 'checkbox' && e.target.type !== 'range') return;
   const idx = KEYS.indexOf(e.key);
   if (idx >= 0) setMode(idx);
-  else if (e.key === '[') setMode(state.mode - 1);
-  else if (e.key === ']') setMode(state.mode + 1);
+  else if (e.key === '[') setMode(state.mode - 1, -1);
+  else if (e.key === ']') setMode(state.mode + 1, 1);
   else if (e.key === 't' || e.key === 'T') setTime(timeIdx + 1);
   else if (e.key === ' ') { e.preventDefault(); setPlaying(!state.playing); }
 });
@@ -1543,17 +1559,18 @@ const cabPos = new THREE.Vector3();
 let firstFrame = true, frameNo = 0, fpsAcc = 0, fpsN = 0;
 
 function frame() {
+  if (eco.paused) { lastT = performance.now(); return; }
   const now = performance.now();
   const dt = Math.min((now - lastT) / 1000, 0.05);
   lastT = now;
 
-  if (state.playing) wheelAngle += state.dir * state.rpm * (TAU / 60) * dt;
+  if (state.playing) { const da = state.rpm * (TAU / 60) * dt; wheelAngle += state.dir * da; eco.spin(da); }
   wheel.rotation.z = wheelAngle;
 
   lampT += dt * state.tempo;
   if (state.auto) {
     autoTimer += dt;
-    if (autoTimer > 8) { autoTimer = 0; setMode(state.mode + 1); }
+    if (autoTimer > 8) { autoTimer = 0; setMode(state.mode + 1, 1); }
   }
 
   // warna dasar & pelengkap
@@ -1641,7 +1658,7 @@ function frame() {
     const fps = fpsN / fpsAcc; fpsN = 0; fpsAcc = 0;
     if (fps < 42 && prNow > 0.6) { prNow = Math.max(0.6, prNow - 0.15); renderer.setPixelRatio(prNow); resize(); }
     else if (fps < 30 && prNow <= 0.6 && pGroup.visible) { pGroup.visible = false; $('chkPeople').checked = false; }
-    else if (fps > 57 && prNow < PR_MAX) { prNow = Math.min(PR_MAX, prNow + 0.1); renderer.setPixelRatio(prNow); resize(); }
+    else if (fps > 57 && prNow < PR_MAX && (self.__pu = (self.__pu || 0) + 1) > 4) { self.__pu = 0; prNow = Math.min(PR_MAX, prNow + 0.1); renderer.setPixelRatio(prNow); resize(); }
   }
 
   if (firstFrame) { firstFrame = false; $('loading').classList.add('hide'); }
@@ -1701,7 +1718,7 @@ function exitPerson() {
 }
 function startRide() {
   if (!person.on || person.riding >= 0) return;
-  person.riding = nearestBottomCabin();
+  person.riding = nearestBottomCabin(); eco.rode();
   person.fly = 0; person.from.copy(camera.position);
   $('phBoard').textContent = '⬇️ Turun (E)'; $('phBoard').hidden = false;
   setHint('Kamu di dalam kabin · seret untuk melihat sekeliling · ubah kecepatan di panel 🎛️');
@@ -1788,8 +1805,10 @@ function updatePerson(dt) {
   camera.rotation.set(person.pitch, person.yaw, 0, 'YXZ');
 }
 
-setModel(0, true);
+{ const s0 = eco.start(); const mi = MODELS.findIndex((m) => m.id === s0.model); setModel(mi >= 0 ? mi : 0, true); if (s0.mode) setMode(s0.mode); }
+eco.on(paintCoins); paintCoins(); eco.afterStart();
+$('btnKoin').addEventListener('click', (e) => { e.preventDefault(); openTT(); });
 renderer.setAnimationLoop(frame);
 
 // hook untuk pengujian headless
-window.__ferris = { person, state, setMode, setTime, updatePeople, look, looks, stepLook, renderer, scene, camera, frame, controls, stop: () => renderer.setAnimationLoop(null) };
+window.__ferris = { eco, MODELS, MODES, person, state, setMode, setTime, updatePeople, look, looks, stepLook, renderer, scene, camera, frame, controls, stop: () => renderer.setAnimationLoop(null) };

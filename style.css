@@ -234,3 +234,9 @@ a.chip,#btnHome{touch-action:manipulation;-webkit-tap-highlight-color:transparen
   body>#topbar{zoom:.72}
   #personHud>:not(#phJoy){zoom:.8}
 }
+
+#btnKoin{position:fixed;top:12px;right:64px;z-index:12;height:44px;min-width:44px;padding:0 14px;display:grid;place-items:center;border-radius:22px;background:rgba(20,26,52,.78);border:1px solid rgba(255,255,255,.18);color:#fff;font:700 15px/1 system-ui,sans-serif;cursor:pointer;touch-action:manipulation}
+#btnKoin:active{transform:scale(.95)}
+#models .tile,#modes .tile{position:relative}
+.tile .lk{display:none;position:absolute;top:3px;right:5px;font-size:13px;font-style:normal}
+.tile.locked{opacity:.6}.tile.locked .lk{display:block}
