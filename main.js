@@ -1495,7 +1495,7 @@ window.addEventListener('keydown', (e) => {
 }
 
 
-/* ───────────── Musik (YouTube embed resmi) ───────────── */
+/* ───────────── Musik (jingle TumbuhTahu) ───────────── */
 const MUSIC_ID = 'N3jCIKXM1Fs';
 {
   let yt = null, ready = false, gestured = false, needUnmute = false, justUnmuted = false;
@@ -1507,7 +1507,7 @@ const MUSIC_ID = 'N3jCIKXM1Fs';
   const setNote = (html) => { note.innerHTML = html; };
   btn.disabled = true;
   if (location.protocol === 'file:') {
-    setNote('Musik YouTube tidak bisa diputar dari file lokal (<code>file://</code>). Buka lewat GitHub Pages atau server lokal (<code>python3 -m http.server</code>). ' + ytLink);
+    setNote('Musik tidak bisa diputar dari file lokal (<code>file://</code>). Buka lewat GitHub Pages atau server lokal (<code>python3 -m http.server</code>). ' + ytLink);
     $('musicBox').hidden = true;
   } else {
     window.onYouTubeIframeAPIReady = () => {
@@ -1530,8 +1530,8 @@ const MUSIC_ID = 'N3jCIKXM1Fs';
       });
     };
     const sc = document.createElement('script');
-    sc.src = 'https://www.youtube.com/iframe_api';
-    sc.onerror = () => { setNote('Gagal memuat pemutar YouTube (cek koneksi internet). ' + ytLink); $('musicBox').hidden = true; };
+    sc.src = '/core/musik.js?v=1';
+    sc.onerror = () => { setNote('Gagal memuat pemutar musik. ' + ytLink); $('musicBox').hidden = true; };
     document.head.appendChild(sc);
   }
   const doUnmute = () => { yt.unMute(); yt.setVolume(+$('vol').value); yt.playVideo(); needUnmute = false; toast.hidden = true; justUnmuted = true; setTimeout(() => { justUnmuted = false; }, 400); };
