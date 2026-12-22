@@ -117,7 +117,7 @@
 window.addEventListener('error',function(e){var l=document.getElementById('loading');if(l){l.classList.remove('hide');l.style.pointerEvents='auto';l.innerHTML='Gagal memuat bianglala.<br><small>'+(e.message||'error')+'<br>Pastikan browser mendukung WebGL.</small>';}});
 </script>
 <script src="/core/config.js"></script>
-<script src="/core/tumbuhtahu-core.js?v=1.5.0"></script>
+<script src="/core/tumbuhtahu-core.js?v=1.5.1"></script>
 <script src="app.js?v=29"></script>
 <div id="musicToast" hidden>🔊 Ketuk layar untuk bunyikan musik</div>
 <script>if('serviceWorker'in navigator&&location.protocol==='https:')addEventListener('load',function(){navigator.serviceWorker.register('/sw.js').catch(function(){})});</script>
