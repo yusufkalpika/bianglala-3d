@@ -1704,7 +1704,7 @@ function enterPerson() {
   hud.hidden = false; boardMarker.visible = true;
   setPanel(false);
   $('btnPerson').classList.add('active');
-  setHint('Geser layar / seret mouse untuk melihat · WASD atau joystick untuk jalan · dekati lingkaran biru untuk naik');
+  setHint('Jalan dengan joystick, geser layar untuk melihat. Dekati lingkaran biru untuk naik.');
 }
 function exitPerson() {
   if (!person.on) return;
