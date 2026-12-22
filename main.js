@@ -1530,7 +1530,7 @@ const MUSIC_ID = 'N3jCIKXM1Fs';
       });
     };
     const sc = document.createElement('script');
-    sc.src = '/core/musik.js?v=1';
+    sc.src = '/core/musik.js?v=2';
     sc.onerror = () => { setNote('Gagal memuat pemutar musik. ' + ytLink); $('musicBox').hidden = true; };
     document.head.appendChild(sc);
   }
