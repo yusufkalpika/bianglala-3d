@@ -223,17 +223,8 @@ html,body,button,input,output,#personHud,#personHud .phb,#musicToast{font-family
 a.chip,#btnHome{touch-action:manipulation;-webkit-tap-highlight-color:transparent;pointer-events:auto}/*home*/
 
 /* ===== Tampilan HP (15 Des): panel, peta & tombol diperkecil ===== */
-@media (orientation:landscape) and (max-height:500px){
-  body>:where(*:not(canvas):not(#c):not(#loading):not(#touchUI):not(script):not(style):not(#personHud)){zoom:.62}
-  #personHud>:not(#phJoy){zoom:.62}
-  #phJoy{width:100px;height:100px;left:18px;bottom:18px}
-  #phKnob{width:42px;height:42px}
-}
-@media (orientation:portrait) and (max-width:520px){
-  body>:where(*:not(canvas):not(#c):not(#loading):not(#touchUI):not(script):not(style):not(#personHud)){zoom:.8}
-  body>#topbar{zoom:.72}
-  #personHud>:not(#phJoy){zoom:.8}
-}
+
+
 
 #btnKoin{position:fixed;top:12px;right:64px;z-index:12;height:44px;min-width:44px;padding:0 14px;display:grid;place-items:center;border-radius:22px;background:rgba(20,26,52,.78);border:1px solid rgba(255,255,255,.18);color:#fff;font:700 15px/1 system-ui,sans-serif;cursor:pointer;touch-action:manipulation}
 #btnKoin:active{transform:scale(.95)}
