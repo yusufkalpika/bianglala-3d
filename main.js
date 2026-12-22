@@ -1525,12 +1525,12 @@ const MUSIC_ID = 'N3jCIKXM1Fs';
             btn.innerHTML = playing ? '<span class="ic">⏸️</span><span>Jeda musik</span>' : '<span class="ic">🎵</span><span>Putar musik</span>';
             st.textContent = playing ? '🎶 memutar' : e.data === 2 ? 'jeda' : '';
           },
-          onError: () => setNote('Video tidak bisa diputar di sini (pemilik membatasi embed atau video tidak tersedia). ' + ytLink),
+          onError: () => setNote('Musik belum bisa dimuat. Cek koneksi internet. ' + ytLink),
         },
       });
     };
     const sc = document.createElement('script');
-    sc.src = '/core/musik.js?v=3';
+    sc.src = '/core/musik.js?v=4';
     sc.onerror = () => { setNote('Gagal memuat pemutar musik. ' + ytLink); $('musicBox').hidden = true; };
     document.head.appendChild(sc);
   }
