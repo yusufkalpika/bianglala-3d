@@ -27,6 +27,7 @@ const state = {
   auto: false,
   lightColor: new THREE.Color('#38bdf8'),
 };
+const RUAS = matchMedia("(pointer:coarse)").matches ? 32 : 48; // rusuk gondola dan lampu lebih sederhana di HP
 const lightHex = { v: '#38bdf8' };
 
 /* ───────────── Renderer, kamera, composer ───────────── */
@@ -100,7 +101,10 @@ const sky = new THREE.Mesh(
       void main(){ float h = max(vP.y,0.);
         vec3 c = mix(hor, mid, smoothstep(0.,.16,h));
         c = mix(c, top, smoothstep(.1,.65,h));
-        gl_FragColor = vec4(c,1.); }`,
+        gl_FragColor = vec4(c,1.);
+        #include <tonemapping_fragment>
+        #include <colorspace_fragment>
+      }`,
   })
 );
 sky.renderOrder = -10;
@@ -224,7 +228,7 @@ plaza.position.y = 2.74;
 plaza.receiveShadow = true;
 scene.add(plaza);
 
-const platformRingMat = new THREE.MeshBasicMaterial({ color: 0x38bdf8, toneMapped: false });
+const platformRingMat = new THREE.MeshBasicMaterial({ color: 0x38bdf8, toneMapped: true });
 const platformRing = new THREE.Mesh(new THREE.TorusGeometry(188, 0.9, 6, 200).rotateX(Math.PI / 2), platformRingMat);
 platformRing.position.y = 2.9;
 scene.add(platformRing);
@@ -249,7 +253,7 @@ const railMat = new THREE.MeshStandardMaterial({ color: 0xaab2c0, metalness: 0.7
 }
 
 // lampu taman (menyala sesuai waktu)
-const lampPostMat = new THREE.MeshBasicMaterial({ color: 0xffffff, toneMapped: false });
+const lampPostMat = new THREE.MeshBasicMaterial({ color: 0xffffff, toneMapped: true });
 {
   const NLP = 24, mm = new THREE.Matrix4();
   const poles = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.25, 0.4, 10, 8).translate(0, 5, 0), railMat, NLP);
@@ -295,7 +299,7 @@ const lampPostMat = new THREE.MeshBasicMaterial({ color: 0xffffff, toneMapped: f
 // gedung lobi / terminal di bawah roda
 const lobbyGlass = new THREE.MeshStandardMaterial({ color: 0x35607f, metalness: 0.55, roughness: 0.18, emissive: 0xffc27a, emissiveIntensity: 0.3 });
 const lobbyConc = new THREE.MeshStandardMaterial({ color: 0xe4e8ee, roughness: 0.6, metalness: 0.05 });
-const signMat = new THREE.MeshBasicMaterial({ color: 0xffffff, toneMapped: false, side: THREE.DoubleSide });
+const signMat = new THREE.MeshBasicMaterial({ color: 0xffffff, toneMapped: true, side: THREE.DoubleSide });
 {
   const lobby = new THREE.Group();
   lobby.position.set(0, 2.7, 12);
@@ -354,7 +358,7 @@ Object.assign(moon.shadow.camera, { left: -300, right: 300, top: 300, bottom: -3
 moon.shadow.bias = -0.0004;
 moon.shadow.normalBias = 0.8;
 scene.add(moon);
-const sunDisc = new THREE.Mesh(new THREE.SphereGeometry(1, 24, 16), new THREE.MeshBasicMaterial({ color: 0xffffff, toneMapped: false, fog: false }));
+const sunDisc = new THREE.Mesh(new THREE.SphereGeometry(1, 24, 16), new THREE.MeshBasicMaterial({ color: 0xffffff, toneMapped: true, fog: false }));
 scene.add(sunDisc);
 
 const glowFront = new THREE.PointLight(0x38bdf8, 2200, 700, 2);
@@ -511,7 +515,7 @@ function buildingParts(type, w, d, h, oU, oV) {
   }
   const city = new THREE.Mesh(BufferGeometryUtils.mergeGeometries(geos, false), bldMat);
   scene.add(city);
-  const bm = new THREE.InstancedMesh(new THREE.SphereGeometry(1.8, 8, 6), new THREE.MeshBasicMaterial({ color: new THREE.Color(3, 0.12, 0.08), toneMapped: false }), beacons.length);
+  const bm = new THREE.InstancedMesh(new THREE.SphereGeometry(1.8, 8, 6), new THREE.MeshBasicMaterial({ color: new THREE.Color(3, 0.12, 0.08), toneMapped: true }), beacons.length);
   beacons.forEach(([x, y, z], i) => bm.setMatrixAt(i, m4.makeTranslation(x, y, z)));
   scene.add(bm);
 
@@ -522,7 +526,7 @@ function buildingParts(type, w, d, h, oU, oV) {
   );
   spire.position.set(-430, 0.4, -720);
   scene.add(spire);
-  const beacon = new THREE.Mesh(new THREE.SphereGeometry(3.2, 10, 8), new THREE.MeshBasicMaterial({ color: new THREE.Color(3, 0.15, 0.1), toneMapped: false }));
+  const beacon = new THREE.Mesh(new THREE.SphereGeometry(3.2, 10, 8), new THREE.MeshBasicMaterial({ color: new THREE.Color(3, 0.15, 0.1), toneMapped: true }));
   beacon.position.set(-430, 562, -720);
   scene.add(beacon);
 }
@@ -647,11 +651,11 @@ function makeCabinFrame(cab) {
   } else {
     const U = (g) => g.scale(sx, sy, sz);
     const tube = 0.022;
-    add(U(new THREE.TorusGeometry(1.003, tube * 1.8, 6, 48).rotateX(Math.PI / 2)));                       // sabuk khatulistiwa
-    add(U(new THREE.TorusGeometry(1.003, tube, 6, 48)));                                                   // rusuk meridian XY
-    add(U(new THREE.TorusGeometry(1.003, tube, 6, 48).rotateY(Math.PI / 2)));                              // rusuk meridian ZY
-    add(U(new THREE.TorusGeometry(1.003, tube, 6, 48).rotateY(Math.PI / 4)));
-    add(U(new THREE.TorusGeometry(1.003, tube, 6, 48).rotateY(-Math.PI / 4)));
+    add(U(new THREE.TorusGeometry(1.003, tube * 1.8, 6, RUAS).rotateX(Math.PI / 2)));                       // sabuk khatulistiwa
+    add(U(new THREE.TorusGeometry(1.003, tube, 6, RUAS)));                                                   // rusuk meridian XY
+    add(U(new THREE.TorusGeometry(1.003, tube, 6, RUAS).rotateY(Math.PI / 2)));                              // rusuk meridian ZY
+    add(U(new THREE.TorusGeometry(1.003, tube, 6, RUAS).rotateY(Math.PI / 4)));
+    add(U(new THREE.TorusGeometry(1.003, tube, 6, RUAS).rotateY(-Math.PI / 4)));
     for (const ly of [-0.62, 0.62]) {                                                                      // cincin lintang
       const r = Math.sqrt(1 - ly * ly) * 1.003;
       add(U(new THREE.TorusGeometry(r, tube, 6, 40).rotateX(Math.PI / 2).translate(0, ly, 0)));
@@ -879,7 +883,7 @@ function buildWheel(M) {
     new THREE.MeshPhysicalMaterial({ color: 0xffffff, metalness: 0.1, roughness: 0.12, transparent: true, opacity: 0.38, depthWrite: false, clearcoat: 1, clearcoatRoughness: 0.1 }),
     N_CABIN
   );
-  cabinGlow = new THREE.InstancedMesh(M.cab.shape === 'box' ? new THREE.BoxGeometry(2, 2, 2) : new THREE.SphereGeometry(1, 18, 12), new THREE.MeshBasicMaterial({ color: 0xffffff, toneMapped: false }), N_CABIN);
+  cabinGlow = new THREE.InstancedMesh(M.cab.shape === 'box' ? new THREE.BoxGeometry(2, 2, 2) : new THREE.SphereGeometry(1, 18, 12), new THREE.MeshBasicMaterial({ color: 0xffffff, toneMapped: true }), N_CABIN);
   cabinGlass.renderOrder = 2;
   {
     const tint = new THREE.Color(M.cabin);
@@ -918,7 +922,7 @@ function buildWheel(M) {
     }
   }
   NL = lamps.length;
-  lampMesh = new THREE.InstancedMesh(new THREE.SphereGeometry(1, 8, 6), new THREE.MeshBasicMaterial({ color: 0xffffff, toneMapped: false }), NL);
+  lampMesh = new THREE.InstancedMesh(new THREE.SphereGeometry(RUAS > 40 ? 1 : 1.4, RUAS > 40 ? 8 : 6, RUAS > 40 ? 6 : 4), new THREE.MeshBasicMaterial({ color: 0xffffff, toneMapped: true }), NL);
   lampMesh.instanceMatrix.setUsage(THREE.StaticDrawUsage);
   for (let i = 0; i < NL; i++) {
     const L = lamps[i];
@@ -1235,7 +1239,7 @@ function buildScreen() {
     const x = (i - (SCR_N - 1) / 2) * sp, y = ((SCR_N - 1) / 2 - j) * sp;
     if (Math.hypot(x, y) <= R - 9) scrCells.push({ x, y, u: x / half, v: y / half });
   }
-  screenMesh = new THREE.InstancedMesh(new THREE.SphereGeometry(1, 8, 6), new THREE.MeshBasicMaterial({ color: 0xffffff, toneMapped: false }), scrCells.length);
+  screenMesh = new THREE.InstancedMesh(new THREE.SphereGeometry(RUAS > 40 ? 1 : 1.4, RUAS > 40 ? 8 : 6, RUAS > 40 ? 6 : 4), new THREE.MeshBasicMaterial({ color: 0xffffff, toneMapped: true }), scrCells.length);
   screenMesh.frustumCulled = false;
   scrCells.forEach((c, i) => {
     _m.compose(_p.set(c.x, H + c.y, 0), noRot, _s.setScalar(sp * 0.32));
@@ -1650,7 +1654,8 @@ function frame() {
   updatePeople(dt);
   if ((frameNo++ % 3) === 0) renderer.shadowMap.needsUpdate = true;
   if (!person.on) controls.update();
-  composer.render();
+  if (bloom.enabled) composer.render(); else renderer.render(scene, camera); // tanpa kilau tidak perlu kanvas antara: jauh lebih ringan di HP
+  // app.js: kabut dihitung sebelum tonemapping (urutan potongan shader ditukar) supaya warnanya sama dengan jalur composer
 
   // resolusi adaptif: turunkan kalau FPS rendah, naikkan pelan kalau lega
   fpsAcc += dt; fpsN++;
@@ -1668,7 +1673,7 @@ function frame() {
 const person = { on: false, yaw: 0, pitch: 0, x: 0, z: 0, riding: -1, fly: 1, from: new THREE.Vector3(), saved: null, keys: {}, joy: { x: 0, y: 0 }, bob: 0 };
 const BOARD = { x: 0, z: 34 };
 const EYE = 1.65;
-const boardMarker = new THREE.Mesh(new THREE.RingGeometry(3.2, 4.4, 48).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0x5ee0ff, toneMapped: false, transparent: true, opacity: 0.9, fog: false }));
+const boardMarker = new THREE.Mesh(new THREE.RingGeometry(3.2, 4.4, 48).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0x5ee0ff, toneMapped: true, transparent: true, opacity: 0.9, fog: false }));
 boardMarker.position.set(BOARD.x, PLAZA_Y + 0.08, BOARD.z);
 boardMarker.visible = false;
 scene.add(boardMarker);
